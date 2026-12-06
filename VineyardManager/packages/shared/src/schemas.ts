@@ -283,7 +283,7 @@ export const deleteRowOptionsSchema = z.object({
 
 export const createTaskSchema = z.object({
   rowId: z
-    .union([z.string().uuid(), z.literal("")])
+    .union([z.string().uuid(), z.literal(""), z.null()])
     .optional()
     .transform((value) => (value ? value : null)),
   type: taskTypeSchema.default("maintenance"),
@@ -296,7 +296,7 @@ export const createTaskSchema = z.object({
   dueAt: z.string().min(1, "Enter a due date"),
   status: taskStatusSchema.default("pending"),
   relatedActivityType: z
-    .union([activityTypeSchema, z.literal("")])
+    .union([activityTypeSchema, z.literal(""), z.null()])
     .optional()
     .transform((value) => (value ? value : null)),
 });
