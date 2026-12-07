@@ -4,6 +4,20 @@ All notable changes to Vineyard Manager are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — 2026-12-06
+
+Proportional vine-icon row visuals and active-season automation gating.
+
+### Added
+- **Row visuals:** Trellis lines with one vine icon per vine (capped at 40) and a health-colored Row ID + Variety pill on the vineyard health map and the Setup row layout editor.
+- **Automation status:** SeasonCard and Settings show whether the daily weather rain check and the weekly digest are on, based on an active season and the server cron switches.
+
+### Changed
+- **Active-season gating:** The daily weather rain check and the weekly digest run only while a vineyard has an active season. Vineyards with no active season are skipped (rain check returns `skippedReason: "no_active_season"`).
+- **Digest cron default and entrypoint:** `DIGEST_CRON_ENABLED` now accepts `true` or `false`. The digest cron defaults to on when the variable is absent; production must pin both `WEATHER_CRON_ENABLED` and `DIGEST_CRON_ENABLED` to `false` unless Aaron separately enables them.
+- **Digest month window removed:** The `DIGEST_SEASON_MONTHS` (March–October) check is gone; season status is the only calendar gate.
+- **Minimum row bar length removed:** Bars are strictly proportional to vine count (9 units per vine). The previous 56-unit minimum no longer applies, so rows with fewer than 7 vines draw shorter bars, and rows with no vine count draw longer bars. Saved row positions are unchanged.
+
 ## [1.1.0] — 2026-11-25
 
 Security hardening, application efficiency improvements, infrastructure updates, and aligned backlog fixes ([PR #1](https://github.com/aingalsbe/VineyardManager/pull/1)).
