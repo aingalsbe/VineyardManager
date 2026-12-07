@@ -23,9 +23,12 @@ export function startWeatherScheduler(): ScheduledTask | null {
   scheduledTask = schedule(
     DAILY_RAIN_CRON,
     async () => {
-      console.log("[weather] daily rain check starting for all vineyards");
+      console.log("[weather] daily rain check starting for vineyards with an active season");
       try {
         const results = await runDailyRainCheckForAllVineyards();
+        if (results.length === 0) {
+          console.log("[weather] no vineyards in an active season; daily rain check skipped");
+        }
         for (const result of results) {
           console.log(
             `[weather] ${result.vineyardName}: ${result.rainInches} in / ${result.thresholdInches} in -> ` +
@@ -55,7 +58,7 @@ export function startWeatherScheduler(): ScheduledTask | null {
   );
 
   console.log(
-    `[weather] daily rain cron scheduled: "${DAILY_RAIN_CRON}" (${DAILY_RAIN_CRON_TZ})`,
+    `[weather] daily rain cron scheduled: "${DAILY_RAIN_CRON}" (${DAILY_RAIN_CRON_TZ}), active-season gated`,
   );
   return scheduledTask;
 }

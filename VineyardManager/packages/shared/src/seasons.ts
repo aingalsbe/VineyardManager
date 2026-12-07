@@ -259,6 +259,17 @@ export interface SeasonDto {
   updatedAt: string;
 }
 
+export interface SeasonAutomationStatus {
+  /** True when the vineyard has an active season AND the daily rain-check cron is enabled. */
+  weatherRainCheckActive: boolean;
+  /** True when the vineyard has an active season AND the weekly email digest cron is enabled. */
+  weeklyDigestActive: boolean;
+  /** Server-level scheduler switch (false only when explicitly disabled via env). */
+  weatherCronEnabled: boolean;
+  /** Server-level scheduler switch (false only when explicitly disabled via env). */
+  digestCronEnabled: boolean;
+}
+
 export type CurrentSeasonState =
   | {
       dormant: false;
@@ -266,6 +277,7 @@ export type CurrentSeasonState =
       season: SeasonDto | null;
       lastClosedSeason: SeasonDto | null;
       plannedSeason: SeasonDto | null;
+      automations?: SeasonAutomationStatus;
     }
   | {
       dormant: true;
@@ -273,6 +285,7 @@ export type CurrentSeasonState =
       season: null;
       lastClosedSeason: SeasonDto;
       plannedSeason: SeasonDto | null;
+      automations?: SeasonAutomationStatus;
     };
 
 export interface CloseSeasonPreviewTask {

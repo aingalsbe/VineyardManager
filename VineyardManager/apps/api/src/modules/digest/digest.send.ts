@@ -42,6 +42,8 @@ export type ScheduledDigestResult = {
   vineyardName: string;
   weekStart: string;
   dormant?: boolean;
+  /** True when skipped because the vineyard has no active season (dormant or not started). */
+  inactiveSeason?: boolean;
   /** Eligible manager/power_user accounts (emailEnabled + weeklyDigest not false). */
   eligible: number;
   /** Active manager/power_user accounts excluded by their prefs (not logged). */
@@ -71,7 +73,7 @@ function isUniqueViolation(error: unknown): boolean {
  * and the row is claimed BEFORE sending, so a re-run (or an overlapping run)
  * never double-sends. Rows left `failed` are retried on the next run.
  * SMTP errors are logged as failed and the run continues.
- * Skips dormant vineyards without sending or logging (A8).
+ * Skips vineyards without an active season without sending or logging.
  */
 export async function runScheduledDigest(
   vineyardId: string,
@@ -87,14 +89,18 @@ export async function runScheduledDigest(
   if (!vineyard) {
     throw new HttpError(404, "NOT_FOUND", "Vineyard not found");
   }
-  const { isVineyardDormant } = await import("../seasons/seasons.service.js");
-  const dormantState = await isVineyardDormant(prisma, vineyardId);
-  if (dormantState.dormant) {
+  const { hasActiveSeason, isVineyardDormant } = await import(
+    "../seasons/seasons.service.js"
+  );
+  const active = await hasActiveSeason(prisma, vineyardId);
+  if (!active) {
+    const dormantState = await isVineyardDormant(prisma, vineyardId);
     return {
       vineyardId: vineyard.id,
       vineyardName: vineyard.name,
       weekStart,
-      dormant: true,
+      dormant: dormantState.dormant,
+      inactiveSeason: true,
       eligible: 0,
       optedOut: 0,
       sent: 0,
@@ -234,11 +240,13 @@ export async function runScheduledDigest(
   return result;
 }
 
-/** Cron entry point: every non-deleted, non-dormant vineyard; one vineyard failing doesn't stop the rest. */
+/** Cron entry point: every non-deleted vineyard with an active season; one vineyard failing doesn't stop the rest. */
 export async function runScheduledDigestForAllVineyards(
   asOf: Date = new Date(),
   deps?: {
     listVineyards?: () => Promise<Array<{ id: string; name: string }>>;
+    hasActiveSeason?: (vineyardId: string) => Promise<boolean>;
+    /** @deprecated Prefer hasActiveSeason; kept for test backwards compatibility. */
     isDormant?: (vineyardId: string) => Promise<boolean>;
     runDigest?: (vineyardId: string, date: Date) => Promise<ScheduledDigestResult>;
   },
@@ -251,19 +259,21 @@ export async function runScheduledDigestForAllVineyards(
         select: { id: true, name: true },
         orderBy: { createdAt: "asc" },
       }));
-  const isDormant =
-    deps?.isDormant ??
-    (async (vineyardId: string) => {
-      const { isVineyardDormant } = await import("../seasons/seasons.service.js");
-      return (await isVineyardDormant(prisma, vineyardId)).dormant;
-    });
+  const isActiveSeason =
+    deps?.hasActiveSeason ??
+    (deps?.isDormant
+      ? async (vineyardId: string) => !(await deps.isDormant!(vineyardId))
+      : async (vineyardId: string) => {
+          const { hasActiveSeason } = await import("../seasons/seasons.service.js");
+          return hasActiveSeason(prisma, vineyardId);
+        });
   const runDigest = deps?.runDigest ?? runScheduledDigest;
 
   const vineyards = await listVineyards();
   const results: ScheduledDigestResult[] = [];
   for (const vineyard of vineyards) {
     try {
-      if (await isDormant(vineyard.id)) {
+      if (!(await isActiveSeason(vineyard.id))) {
         continue;
       }
       results.push(await runDigest(vineyard.id, asOf));

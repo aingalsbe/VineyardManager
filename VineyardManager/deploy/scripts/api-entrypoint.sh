@@ -34,10 +34,6 @@ require_set UPLOAD_DIR
 require_set WEATHER_CRON_ENABLED
 require_set DIGEST_CRON_ENABLED
 
-if [ "$DIGEST_CRON_ENABLED" != "false" ]; then
-  fail DIGEST_CRON_ENABLED
-fi
-
 case "$UPLOAD_DIR" in
   /*) ;;
   *) fail UPLOAD_DIR ;;
@@ -61,6 +57,11 @@ fi
 case "$WEATHER_CRON_ENABLED" in
   true|false) ;;
   *) fail WEATHER_CRON_ENABLED ;;
+esac
+
+case "$DIGEST_CRON_ENABLED" in
+  true|false) ;;
+  *) fail DIGEST_CRON_ENABLED ;;
 esac
 
 mail_transport=$(printf '%s' "${MAIL_TRANSPORT-smtp}" | tr '[:upper:]' '[:lower:]')

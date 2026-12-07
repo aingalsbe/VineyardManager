@@ -2,8 +2,6 @@ import type { RowLayout, RowLayoutPlacement } from "./types.js";
 
 export const BAR_THICKNESS_PX = 32;
 export const LAYOUT_CANVAS = { width: 720, height: 480 } as const;
-const UNITS_PER_VINE = 9;
-const MIN_BAR_PX = 56;
 
 /** Old seed codes → NS/EW. Positions stay the same. */
 export const LEGACY_ROW_CODES: Record<string, string> = {
@@ -107,15 +105,29 @@ export function layoutFromDefaultGrid(
   };
 }
 
+export const UNITS_PER_VINE = 9;
+const MIN_FALLBACK_BAR_PX = 36;
+const MIN_LABEL_HALF_SPAN_PX = 60;
+
+/**
+ * Row bar length in layout SVG units, strictly proportional to vineCount
+ * (9 units per vine, matching the 7 ft spacing / 3.5 ft end-inset model).
+ * Falls back to row length in feet only when vineCount is 0.
+ */
 export function barLengthPx(
   vineCount: number,
   lengthFeet = 0,
   lengthInches = 0,
 ): number {
-  if (vineCount > 0) return Math.max(MIN_BAR_PX, vineCount * UNITS_PER_VINE);
+  if (vineCount > 0) return Math.round(vineCount * UNITS_PER_VINE * 100) / 100;
   const feet = lengthFeet + lengthInches / 12;
-  if (feet > 0) return Math.max(MIN_BAR_PX, feet * 0.9);
-  return MIN_BAR_PX;
+  if (feet > 0) {
+    return Math.max(
+      MIN_FALLBACK_BAR_PX,
+      Math.round(feet * (UNITS_PER_VINE / 7) * 100) / 100,
+    );
+  }
+  return MIN_FALLBACK_BAR_PX;
 }
 
 export function snapRotationDeg(degrees: number, step = 15): number {
@@ -123,10 +135,47 @@ export function snapRotationDeg(degrees: number, step = 15): number {
   return Math.round(normalized / step) * step;
 }
 
+export const MAX_INDIVIDUAL_VINE_ICONS = 40;
+
+export interface VineIconLayout {
+  positions: number[];
+  renderedCount: number;
+  capped: boolean;
+}
+
+/**
+ * Evenly spaced local-X coordinates for individual vine icons along a row bar.
+ * Each vine sits at the center of its equal segment so vine-to-vine spacing
+ * stays uniform across every row length (e.g. 9 units/vine for 1..40 vines).
+ */
+export function vineIconPositions(
+  vineCount: number,
+  length: number,
+): VineIconLayout {
+  const safeCount = Number.isFinite(vineCount) ? Math.floor(vineCount) : 0;
+  if (safeCount <= 0 || !Number.isFinite(length) || length <= 0) {
+    return { positions: [], renderedCount: 0, capped: false };
+  }
+
+  const capped = safeCount > MAX_INDIVIDUAL_VINE_ICONS;
+  const renderedCount = Math.min(safeCount, MAX_INDIVIDUAL_VINE_ICONS);
+  if (renderedCount === 1) {
+    return { positions: [0], renderedCount: 1, capped };
+  }
+
+  const half = length / 2;
+  const step = length / renderedCount;
+  const positions = Array.from(
+    { length: renderedCount },
+    (_, index) => Math.round((-half + (index + 0.5) * step) * 100) / 100,
+  );
+  return { positions, renderedCount, capped };
+}
+
 export function layoutViewBox(
   placements: Array<Pick<RowLayoutPlacement, "x" | "y" | "rotationDeg">>,
   lengths: number[],
-  padding = 28,
+  padding = 36,
 ): { x: number; y: number; width: number; height: number } {
   if (placements.length === 0) {
     return { x: 0, y: 0, width: LAYOUT_CANVAS.width, height: 360 };
@@ -140,13 +189,14 @@ export function layoutViewBox(
   for (let index = 0; index < placements.length; index += 1) {
     const placement = placements[index];
     if (!placement) continue;
-    const length = lengths[index] ?? MIN_BAR_PX;
+    const length = lengths[index] ?? MIN_FALLBACK_BAR_PX;
+    const visualHalfLen = Math.max(length / 2, MIN_LABEL_HALF_SPAN_PX);
     const rad = (placement.rotationDeg * Math.PI) / 180;
     const halfX =
-      (length / 2) * Math.abs(Math.cos(rad)) +
+      visualHalfLen * Math.abs(Math.cos(rad)) +
       (BAR_THICKNESS_PX / 2) * Math.abs(Math.sin(rad));
     const halfY =
-      (length / 2) * Math.abs(Math.sin(rad)) +
+      visualHalfLen * Math.abs(Math.sin(rad)) +
       (BAR_THICKNESS_PX / 2) * Math.abs(Math.cos(rad));
     minX = Math.min(minX, placement.x - halfX);
     maxX = Math.max(maxX, placement.x + halfX);

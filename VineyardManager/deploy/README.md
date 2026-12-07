@@ -37,7 +37,7 @@ Secrets stay in `deploy/env/api.env` and `deploy/env/db.env` on the server (mode
 
 - `JWT_SECRET` must be a strong random string (≥ 32 chars); production startup fails closed otherwise.
 - When `MAIL_TRANSPORT=resend`, `RESEND_API_KEY` is required (entrypoint fails closed if missing).
-- `WEATHER_CRON_ENABLED` stays `false` until go-live. `DIGEST_CRON_ENABLED` stays `false`.
+- `WEATHER_CRON_ENABLED` and `DIGEST_CRON_ENABLED` accept `true` or `false`; when `true`, each vineyard's daily rain check and weekly email digest run only while that vineyard has an active season.
 
 ## One-time owner bootstrap
 

@@ -16,28 +16,6 @@ if (existsSync(envFile)) {
   }
 }
 
-/** "3-10" (inclusive) or "3,4,5" → month numbers 1..12. Invalid → default 3-10. */
-export function parseSeasonMonths(value: string | undefined): number[] {
-  const fallback = [3, 4, 5, 6, 7, 8, 9, 10];
-  const raw = (value ?? "").trim();
-  if (!raw) return fallback;
-  const months = new Set<number>();
-  for (const part of raw.split(",")) {
-    const range = part.trim().match(/^(\d{1,2})\s*-\s*(\d{1,2})$/);
-    if (range) {
-      const start = Number(range[1]);
-      const end = Number(range[2]);
-      if (start >= 1 && end <= 12 && start <= end) {
-        for (let m = start; m <= end; m += 1) months.add(m);
-      }
-      continue;
-    }
-    const single = Number(part.trim());
-    if (Number.isInteger(single) && single >= 1 && single <= 12) months.add(single);
-  }
-  return months.size > 0 ? [...months].sort((a, b) => a - b) : fallback;
-}
-
 /** Local-dev default only. Set JWT_SECRET in the environment for any real deployment. */
 const DEV_JWT_SECRET = "vineyard-dev-jwt-secret-not-for-production";
 
@@ -86,12 +64,10 @@ export const config = {
   mailTransport: (process.env.MAIL_TRANSPORT ?? "smtp").trim().toLowerCase(),
   resendApiKey: process.env.RESEND_API_KEY?.trim() || "",
   mailTimeoutMs: parseMailTimeoutMs(process.env.MAIL_TIMEOUT_MS),
-  /** Daily Open-Meteo rain check at 6:15 AM America/Chicago. Set WEATHER_CRON_ENABLED=false to disable. */
+  /** Daily Open-Meteo rain check at 6:15 AM America/Chicago (runs only during an active season). Set WEATHER_CRON_ENABLED=false to disable. */
   weatherCronEnabled: (process.env.WEATHER_CRON_ENABLED ?? "true").toLowerCase() !== "false",
-  /** Weekly digest cron (Mon 6:30 AM America/Chicago). Off unless DIGEST_CRON_ENABLED=true. */
-  digestCronEnabled: (process.env.DIGEST_CRON_ENABLED ?? "false").toLowerCase() === "true",
-  /** Months the scheduled digest may run (DIGEST_SEASON_MONTHS, default 3-10). */
-  digestSeasonMonths: parseSeasonMonths(process.env.DIGEST_SEASON_MONTHS),
+  /** Weekly digest cron (Mon 6:30 AM America/Chicago; runs only during an active season). Set DIGEST_CRON_ENABLED=false to disable. */
+  digestCronEnabled: (process.env.DIGEST_CRON_ENABLED ?? "true").toLowerCase() !== "false",
   /** Allowlist for POST /digest/send-test (lowercased). Empty = nobody. */
   digestTestRecipients: (process.env.DIGEST_TEST_RECIPIENTS ?? "")
     .split(",")

@@ -11,10 +11,11 @@ import {
   type RowLayoutPlacement,
   type RowStatus,
 } from "@vineyard/shared";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { RowLayoutBar } from "@/components/health/RowLayoutBar";
 import { Button } from "@/components/ui/button";
 import { ApiError, updateVineyard } from "@/lib/api";
+import { isDormantHealth } from "@/lib/health";
 import { rowFullLabel, rowLabel } from "@/lib/rowLabel";
 
 type DragMode =
@@ -66,6 +67,8 @@ export function RowLayoutEditor({
   onSaved: () => Promise<void> | void;
   readOnly?: boolean;
 }) {
+  const uid = useId().replace(/:/g, "");
+  const pillShadowId = `editor-pill-shadow-${uid}`;
   const svgRef = useRef<SVGSVGElement>(null);
   const placementsRef = useRef<RowLayoutPlacement[]>([]);
   const [placements, setPlacements] = useState<RowLayoutPlacement[]>(() =>
@@ -225,61 +228,92 @@ export function RowLayoutEditor({
 
   return (
     <div>
-      <svg
-        ref={svgRef}
-        viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
-        width="100%"
-        preserveAspectRatio="xMidYMid meet"
-        className="mx-auto block h-auto max-h-[520px] max-w-full touch-none rounded-lg border border-border bg-background"
-        role="img"
-        aria-label="Row layout pad"
+      <div
+        className="overflow-hidden rounded-lg border border-border bg-background p-2 sm:p-3"
+        style={{
+          backgroundImage:
+            "radial-gradient(circle, color-mix(in srgb, var(--color-border) 90%, transparent) 1.1px, transparent 1.1px)",
+          backgroundSize: "18px 18px",
+        }}
       >
-        {visible.map((item) => {
-          const row = rowById.get(item.rowId);
-          if (!row) return null;
-          return (
-            <RowLayoutBar
-              key={item.rowId}
-              code={row.code}
-              name={row.name}
-              label={rowLabel(row)}
-              fullLabel={rowFullLabel(row)}
-              x={item.x}
-              y={item.y}
-              rotationDeg={item.rotationDeg}
-              length={barLengthPx(row.vineCount, row.lengthFeet, row.lengthInches)}
-              color={colorFor(row)}
-              quiet={quiet(row.status)}
-              showRotateHandle={!readOnly}
-              onMovePointerDown={
-                readOnly
-                  ? undefined
-                  : (event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                const svg = svgRef.current;
-                if (!svg) return;
-                const point = svgPoint(svg, event.clientX, event.clientY);
-                setDrag({
-                  kind: "move",
-                  rowId: item.rowId,
-                  offsetX: point.x - item.x,
-                  offsetY: point.y - item.y,
-                });
-              }}
-              onRotatePointerDown={
-                readOnly
-                  ? undefined
-                  : (event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      setDrag({ kind: "rotate", rowId: item.rowId });
-                    }
-              }
-            />
-          );
-        })}
-      </svg>
+        <svg
+          ref={svgRef}
+          viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
+          width="100%"
+          preserveAspectRatio="xMidYMid meet"
+          className="mx-auto block h-auto min-h-[280px] max-h-[min(680px,68dvh)] w-full max-w-full touch-none overflow-visible"
+          role="img"
+          aria-label="Row layout pad"
+        >
+          <defs>
+            <filter
+              id={pillShadowId}
+              x="-20%"
+              y="-35%"
+              width="140%"
+              height="190%"
+            >
+              <feDropShadow
+                dx="0"
+                dy="1"
+                stdDeviation="1.1"
+                floodColor="#122033"
+                floodOpacity="0.16"
+              />
+            </filter>
+          </defs>
+
+          {visible.map((item) => {
+            const row = rowById.get(item.rowId);
+            if (!row) return null;
+            const health = healthByRowId.get(row.id);
+            return (
+              <RowLayoutBar
+                key={item.rowId}
+                code={row.code}
+                name={row.name}
+                vineCount={row.vineCount}
+                label={rowLabel(row)}
+                fullLabel={rowFullLabel(row)}
+                x={item.x}
+                y={item.y}
+                rotationDeg={item.rotationDeg}
+                length={barLengthPx(row.vineCount, row.lengthFeet, row.lengthInches)}
+                color={colorFor(row)}
+                dormant={isDormantHealth(health)}
+                quiet={quiet(row.status)}
+                pillShadowFilterId={pillShadowId}
+                showRotateHandle={!readOnly}
+                onMovePointerDown={
+                  readOnly
+                    ? undefined
+                    : (event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  const svg = svgRef.current;
+                  if (!svg) return;
+                  const point = svgPoint(svg, event.clientX, event.clientY);
+                  setDrag({
+                    kind: "move",
+                    rowId: item.rowId,
+                    offsetX: point.x - item.x,
+                    offsetY: point.y - item.y,
+                  });
+                }}
+                onRotatePointerDown={
+                  readOnly
+                    ? undefined
+                    : (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setDrag({ kind: "rotate", rowId: item.rowId });
+                      }
+                }
+              />
+            );
+          })}
+        </svg>
+      </div>
 
       {tray.length > 0 ? (
         <div className="mt-3">
@@ -292,7 +326,10 @@ export function RowLayoutEditor({
                   className="cursor-grab rounded-md px-3 py-2 text-sm font-semibold text-primary-foreground"
                   style={{
                     background: "var(--color-primary)",
-                    minWidth: barLengthPx(row.vineCount, row.lengthFeet, row.lengthInches) / 2,
+                    minWidth: Math.max(
+                      96,
+                      barLengthPx(row.vineCount, row.lengthFeet, row.lengthInches) / 2,
+                    ),
                     height: BAR_THICKNESS_PX,
                   }}
                   disabled={readOnly}

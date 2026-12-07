@@ -789,13 +789,14 @@ export function DashboardPage() {
           </div>
           <VineyardHealthMap
             overallColor={healthReady.overall.color}
+            dormant={isDormant}
             healthRows={healthReady.rows}
             vineyardRows={readyRows}
             rowLayout={
               rows.state.status === "ready" ? rows.state.vineyard.rowLayout : null
             }
             highlightRowId={highlightRowId}
-            svgClassName="max-h-[min(640px,65dvh)]"
+            svgClassName="min-h-[min(48dvh,320px)] max-h-[min(820px,calc(94dvh-16rem))]"
             onSelectRow={(rowId) => {
               setActionError(null);
               setHighlightRowId(rowId);

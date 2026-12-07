@@ -133,6 +133,22 @@ export async function isVineyardDormant(
 }
 
 /**
+ * True only when the vineyard currently has a Season with status === "active".
+ * Used to gate automated daily weather rain checks and weekly email digests:
+ * active season -> ON; dormant or no active season -> OFF.
+ */
+export async function hasActiveSeason(
+  db: DbClient,
+  vineyardId: string,
+): Promise<boolean> {
+  const active = await db.season.findFirst({
+    where: { vineyardId, status: "active" },
+    select: { id: true },
+  });
+  return active !== null;
+}
+
+/**
  * Lock guard (B1): refuse any write to a task, harvest, or activity whose season is closed.
  * Records with seasonId === null are not locked.
  */
@@ -183,7 +199,17 @@ export async function getCurrentSeasonState(
     where: { vineyardId },
     orderBy: [{ year: "desc" }],
   });
-  return deriveDormantState(seasons);
+  const state = deriveDormantState(seasons);
+  const inActiveSeason = !state.dormant && state.season?.status === "active";
+  return {
+    ...state,
+    automations: {
+      weatherRainCheckActive: inActiveSeason && config.weatherCronEnabled,
+      weeklyDigestActive: inActiveSeason && config.digestCronEnabled,
+      weatherCronEnabled: config.weatherCronEnabled,
+      digestCronEnabled: config.digestCronEnabled,
+    },
+  };
 }
 
 export async function getSeasonDetail(

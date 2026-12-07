@@ -107,7 +107,7 @@ export function VineyardMapDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-10 flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl border-2 border-primary/40 bg-card shadow-xl sm:rounded-2xl"
+        className="relative z-10 flex max-h-[94dvh] w-full max-w-6xl flex-col overflow-hidden rounded-t-2xl border-2 border-primary/40 bg-card shadow-xl sm:rounded-2xl"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-primary/20 bg-primary/5 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
@@ -135,7 +135,7 @@ export function VineyardMapDialog({
             <X className="size-5" aria-hidden />
           </Button>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto p-3 md:p-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-auto p-2.5 sm:p-4">{children}</div>
       </div>
     </div>,
     document.body,

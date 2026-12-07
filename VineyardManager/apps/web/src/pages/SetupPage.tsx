@@ -132,8 +132,8 @@ export function SetupPage() {
             <p className="text-sm font-medium text-primary">Step 2</p>
             <CardTitle className="mt-1">Map rows</CardTitle>
             <CardDescription>
-              Drag bars to match the property. Length comes from vine count.
-              Save when the pad looks right.
+              Drag rows to match the property. Length and vine icons come from
+              each row’s vine count. Save when the pad looks right.
             </CardDescription>
             {state.rows.length === 0 ? (
               <p className="mt-4 text-muted">

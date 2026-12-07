@@ -3,10 +3,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useOutletContext } from "react-router-dom";
 import type { AppOutletContext } from "@/components/layout/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useCurrentSeason } from "@/hooks/useCurrentSeason";
 import {
   ApiError,
   changePassword,
@@ -52,11 +54,28 @@ export function SettingsPage() {
 
 function NotificationsCard({ user }: { user: AppOutletContext["user"] }) {
   const isViewer = user?.role === "viewer";
+  const season = useCurrentSeason();
   const [weeklyDigest, setWeeklyDigest] = useState(true);
   const [loading, setLoading] = useState(!isViewer);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+
+  const currentSeason =
+    season.state.status === "ready" ? season.state.current : null;
+  const inActiveSeason = Boolean(
+    currentSeason &&
+      !currentSeason.dormant &&
+      currentSeason.season?.status === "active",
+  );
+  const weatherActive =
+    currentSeason?.automations?.weatherRainCheckActive ?? inActiveSeason;
+  const digestActive =
+    currentSeason?.automations?.weeklyDigestActive ?? inActiveSeason;
+  const serverDigestDisabled =
+    currentSeason?.automations?.digestCronEnabled === false;
+  const serverWeatherDisabled =
+    currentSeason?.automations?.weatherCronEnabled === false;
 
   useEffect(() => {
     if (!user || isViewer) {
@@ -110,8 +129,37 @@ function NotificationsCard({ user }: { user: AppOutletContext["user"] }) {
     <Card id="notifications">
       <CardTitle>Notifications</CardTitle>
       <CardDescription>
-        Email summaries during the growing season.
+        Automated weather rain checks and weekly email digests turn on during an
+        active season and off when no season is active.
       </CardDescription>
+
+      {currentSeason ? (
+        <div className="mt-3 rounded-lg border border-border bg-background/60 p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium text-foreground">
+              {inActiveSeason && currentSeason.season
+                ? `${currentSeason.season.year} active season`
+                : "No active season"}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              <Badge variant={weatherActive ? "default" : "muted"}>
+                Weather check: {weatherActive ? "On" : "Off"}
+              </Badge>
+              <Badge variant={digestActive ? "default" : "muted"}>
+                Weekly digest: {digestActive ? "On" : "Off"}
+              </Badge>
+            </div>
+          </div>
+          <p className="mt-1.5 text-xs text-muted">
+            {inActiveSeason
+              ? serverDigestDisabled || serverWeatherDisabled
+                ? "An active season is open, though a server environment override currently disables one or more scheduled jobs."
+                : "Daily rain checks and Monday weekly digests are turned on automatically while this season is active."
+              : "Daily rain checks and Monday weekly digests are turned off until a season is active. Your preference below will apply automatically when a season starts."}
+          </p>
+        </div>
+      ) : null}
+
       {!user ? (
         <p className="mt-4 text-sm text-muted">Loading preferences…</p>
       ) : isViewer ? (
@@ -138,8 +186,8 @@ function NotificationsCard({ user }: { user: AppOutletContext["user"] }) {
               </span>
               <span className="mt-0.5 block text-sm text-muted">
                 Receive the weekly summary of vineyard health, weather, and
-                upcoming tasks. End-of-season summaries are still sent when a
-                season closes.
+                upcoming tasks during an active season. End-of-season summaries
+                are still sent when a season closes.
               </span>
             </span>
           </label>

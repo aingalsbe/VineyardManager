@@ -151,6 +151,8 @@ export function SeasonCard({
             </p>
           ) : null}
 
+          <SeasonAutomationSummary current={current} />
+
           <div className="flex flex-wrap gap-2">
             {!current.dormant && current.season && canSetup ? (
               <Button
@@ -243,5 +245,49 @@ export function SeasonCard({
         }
       />
     </Card>
+  );
+}
+
+function SeasonAutomationSummary({
+  current,
+}: {
+  current: CurrentSeasonState;
+}) {
+  const inActiveSeason =
+    !current.dormant && current.season?.status === "active";
+  const weatherActive =
+    current.automations?.weatherRainCheckActive ?? inActiveSeason;
+  const digestActive =
+    current.automations?.weeklyDigestActive ?? inActiveSeason;
+  const weatherBlockedByServer =
+    inActiveSeason && current.automations?.weatherCronEnabled === false;
+  const digestBlockedByServer =
+    inActiveSeason && current.automations?.digestCronEnabled === false;
+
+  const statusText = (active: boolean, blockedByServer: boolean): string => {
+    if (active) return "On (active season)";
+    if (blockedByServer) return "Off (disabled by server)";
+    return "Off (no active season)";
+  };
+
+  return (
+    <dl className="grid gap-2 rounded-lg border border-border bg-background/60 p-3 text-sm sm:grid-cols-2">
+      <div className="flex items-center justify-between gap-2">
+        <dt className="text-muted">Daily weather rain check</dt>
+        <dd>
+          <Badge variant={weatherActive ? "default" : "muted"}>
+            {statusText(weatherActive, weatherBlockedByServer)}
+          </Badge>
+        </dd>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <dt className="text-muted">Weekly email digest</dt>
+        <dd>
+          <Badge variant={digestActive ? "default" : "muted"}>
+            {statusText(digestActive, digestBlockedByServer)}
+          </Badge>
+        </dd>
+      </div>
+    </dl>
   );
 }

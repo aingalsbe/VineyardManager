@@ -8,15 +8,9 @@ export const WEEKLY_DIGEST_CRON_TZ = "America/Chicago";
 
 let scheduledTask: ScheduledTask | null = null;
 
-function currentMonthInZone(timeZone: string, now: Date = new Date()): number {
-  return Number(
-    new Intl.DateTimeFormat("en-US", { timeZone, month: "numeric" }).format(now),
-  );
-}
-
 export function startDigestScheduler(): ScheduledTask | null {
   if (!config.digestCronEnabled) {
-    console.log("[digest] weekly digest cron disabled (DIGEST_CRON_ENABLED is not true)");
+    console.log("[digest] weekly digest cron disabled (DIGEST_CRON_ENABLED=false)");
     return null;
   }
 
@@ -28,14 +22,12 @@ export function startDigestScheduler(): ScheduledTask | null {
   scheduledTask = schedule(
     WEEKLY_DIGEST_CRON,
     async () => {
-      const month = currentMonthInZone(WEEKLY_DIGEST_CRON_TZ);
-      if (!config.digestSeasonMonths.includes(month)) {
-        console.log(`[digest] month ${month} outside DIGEST_SEASON_MONTHS; skipping weekly digest`);
-        return;
-      }
-      console.log("[digest] weekly digest starting for all vineyards");
+      console.log("[digest] weekly digest starting for vineyards with an active season");
       try {
         const results = await runScheduledDigestForAllVineyards();
+        if (results.length === 0) {
+          console.log("[digest] no vineyards in an active season; weekly digest skipped");
+        }
         for (const r of results) {
           console.log(
             `[digest] ${r.vineyardName} week ${r.weekStart}: sent ${r.sent}, failed ${r.failed}, ` +
@@ -54,8 +46,7 @@ export function startDigestScheduler(): ScheduledTask | null {
   );
 
   console.log(
-    `[digest] weekly digest cron scheduled: "${WEEKLY_DIGEST_CRON}" (${WEEKLY_DIGEST_CRON_TZ}), ` +
-      `season months ${config.digestSeasonMonths.join(",")}`,
+    `[digest] weekly digest cron scheduled: "${WEEKLY_DIGEST_CRON}" (${WEEKLY_DIGEST_CRON_TZ}), active-season gated`,
   );
   return scheduledTask;
 }

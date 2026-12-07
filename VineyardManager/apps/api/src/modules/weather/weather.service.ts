@@ -149,6 +149,29 @@ export async function runDailyRainCheck(
     }
     throw error;
   }
+
+  const { hasActiveSeason } = await import("../seasons/seasons.service.js");
+  if (!(await hasActiveSeason(prisma, vineyard.id))) {
+    return {
+      vineyardId: vineyard.id,
+      vineyardName: vineyard.name,
+      checkDate,
+      timeZone,
+      lat: decimalToNumber(vineyard.lat) ?? 0,
+      lng: decimalToNumber(vineyard.lng) ?? 0,
+      geocoded: false,
+      rainInches: 0,
+      thresholdInches: RAIN_THRESHOLD_INCHES,
+      windowStart: "",
+      windowEnd: "",
+      provider: "open-meteo",
+      triggered: false,
+      activityCreated: false,
+      skippedReason: "no_active_season",
+      activity: null,
+    };
+  }
+
   const { point, geocoded } = await resolveVineyardPoint(vineyard);
 
   const precip = await fetchPast24hPrecipitationInches(point, timeZone, asOf);
@@ -253,6 +276,8 @@ export async function runDailyRainCheckForAllVineyards(
     asOf?: Date;
     deps?: {
       listVineyards?: () => Promise<Array<{ id: string; name: string }>>;
+      hasActiveSeason?: (vineyardId: string) => Promise<boolean>;
+      /** @deprecated Prefer hasActiveSeason; kept for test backwards compatibility. */
       isDormant?: (vineyardId: string) => Promise<boolean>;
       runCheck?: (
         vineyardId: string,
@@ -269,12 +294,14 @@ export async function runDailyRainCheckForAllVineyards(
         select: { id: true, name: true },
         orderBy: { createdAt: "asc" },
       }));
-  const isDormant =
-    options.deps?.isDormant ??
-    (async (vineyardId: string) => {
-      const { isVineyardDormant } = await import("../seasons/seasons.service.js");
-      return (await isVineyardDormant(prisma, vineyardId)).dormant;
-    });
+  const isActiveSeason =
+    options.deps?.hasActiveSeason ??
+    (options.deps?.isDormant
+      ? async (vineyardId: string) => !(await options.deps!.isDormant!(vineyardId))
+      : async (vineyardId: string) => {
+          const { hasActiveSeason } = await import("../seasons/seasons.service.js");
+          return hasActiveSeason(prisma, vineyardId);
+        });
   const runCheck = options.deps?.runCheck ?? runDailyRainCheck;
 
   const vineyards = await listVineyards();
@@ -282,7 +309,7 @@ export async function runDailyRainCheckForAllVineyards(
   const results: DailyRainCheckResult[] = [];
   for (const vineyard of vineyards) {
     try {
-      if (await isDormant(vineyard.id)) {
+      if (!(await isActiveSeason(vineyard.id))) {
         continue;
       }
       results.push(await runCheck(vineyard.id, { asOf: options.asOf }));

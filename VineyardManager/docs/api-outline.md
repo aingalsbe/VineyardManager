@@ -70,7 +70,7 @@ Shipped:
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/vineyards/{vid}/seasons` | List seasons (newest year first): `{ id, vineyardId, year, status, startedAt, closedAt, reopenedAt, closeVersion, reopenableUntil, hasSummary }`. Readable by all signed-in roles |
-| GET | `/vineyards/{vid}/seasons/current` | Current season state: `{ dormant: false, dormantSince: null, season, lastClosedSeason, plannedSeason }` or `{ dormant: true, dormantSince, season: null, lastClosedSeason, plannedSeason }`. Readable by all roles |
+| GET | `/vineyards/{vid}/seasons/current` | Current season state: `{ dormant: false, dormantSince: null, season, lastClosedSeason, plannedSeason, automations }` or `{ dormant: true, dormantSince, season: null, lastClosedSeason, plannedSeason, automations }`, where `automations` reports `{ weatherRainCheckActive, weeklyDigestActive, weatherCronEnabled, digestCronEnabled }`. Readable by all roles |
 | GET | `/vineyards/{vid}/seasons/{seasonId}` | Season detail including frozen `summary` (or latest `summaryHistory` entry while reopened) and `summaryHistory`. Readable by all roles |
 | GET | `/vineyards/{vid}/seasons/{seasonId}/close-preview` | Power user only. Open tasks list, harvest/work totals, health score/color, `midSeason` warning + reason, `untaggedOpenTaskCount`, and SHA-256 `previewToken`. `409 SEASON_NOT_ACTIVE` if not active |
 | POST | `/vineyards/{vid}/seasons/{seasonId}/close` | Power user only. Body `{ previewToken }`. Transactional `FOR UPDATE`: dismisses live open tasks in that season, writes frozen `snapshot` + rule-based `summary`, bumps `closeVersion`, writes `season_summary_mails` intents, sets `status=closed`. Returns `409 PREVIEW_STALE` (with fresh `data`) if state changed, `409 SEASON_NOT_ACTIVE` if not active |
@@ -191,7 +191,7 @@ Out of this slice:
 
 ## Weather
 
-Location for weather and rain checks comes from the vineyard record (`lat` / `lng`, else geocode `address` and persist coordinates). Rain threshold (daily-check only): **0.5 inches** in the past rolling **24 hours** (Open-Meteo, inches). On trigger: one vineyard-scoped `watering` Activity with `source: "weather"` (idempotent per vineyard + local calendar date). No Dashboard rain-check button — automated via in-process cron at **6:15 AM America/Chicago** (`WEATHER_CRON_ENABLED`, default on).
+Location for weather and rain checks comes from the vineyard record (`lat` / `lng`, else geocode `address` and persist coordinates). Rain threshold (daily-check only): **0.5 inches** in the past rolling **24 hours** (Open-Meteo, inches). On trigger: one vineyard-scoped `watering` Activity with `source: "weather"` (idempotent per vineyard + local calendar date). No Dashboard rain-check button — automated via in-process cron at **6:15 AM America/Chicago** (`WEATHER_CRON_ENABLED`, default on) and gated per vineyard on having an **active season** (`Season.status === "active"`). Off-season checks return `skippedReason: "no_active_season"`. Live forecast/history reads (`GET /weather`, `GET /weather/history`) stay available year-round.
 
 **Cache TTL:** `GET /weather` and `GET /weather/history` cache in-process for **15 minutes** (`weather.cache.ts`). Response includes `cached` and `cacheExpiresAt`.
 
@@ -265,7 +265,7 @@ One email per week per eligible recipient: overdue + upcoming (7-day) open tasks
 | 404 | `NOT_FOUND` | Vineyard missing / deleted. |
 | 502 | `MAIL_SEND_FAILED` | SMTP not configured or the mail server rejected the message. A `failed` DigestLog row is written. |
 
-**Schedule:** in-process `node-cron` `30 6 * * 1` (**Mondays 6:30 AM America/Chicago**), `digest.scheduler.ts`, started from `main.ts` next to the weather cron. Runs only when `DIGEST_CRON_ENABLED=true` **and** the current America/Chicago month is in `DIGEST_SEASON_MONTHS`.
+**Schedule:** in-process `node-cron` `30 6 * * 1` (**Mondays 6:30 AM America/Chicago**), `digest.scheduler.ts`, started from `main.ts` next to the weather cron. Enabled by default (`DIGEST_CRON_ENABLED`, set `false` to override) and strictly gated per vineyard on whether it currently has an **active season** (`Season.status === "active"`). Vineyards with no active season (dormant, planned-only, or not started) are skipped without sending or logging.
 
 **Recipients (scheduled):** every active (not disabled, not deleted) `manager` or `power_user` account whose `notificationPrefs.emailEnabled` and `notificationPrefs.weeklyDigest` are not `false` (`weeklyDigest` missing = opted in; `emailEnabled` is the master switch). Opted-out users are not logged. `*.local` addresses are never emailed; they get a `skipped` DigestLog row. SMTP failures are logged `failed` and the run continues; `failed` rows are retried on the next run of the same week.
 
@@ -275,8 +275,7 @@ One email per week per eligible recipient: overdue + upcoming (7-day) open tasks
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `DIGEST_CRON_ENABLED` | `false` | Turn the Monday cron on. |
-| `DIGEST_SEASON_MONTHS` | `3-10` | Months the cron may send (inclusive range or comma list, e.g. `3,4,5`). |
+| `DIGEST_CRON_ENABLED` | `true` | Enable the Monday active-season digest cron (set `false` to disable). |
 | `DIGEST_TEST_RECIPIENTS` | (empty = nobody) | Comma list of addresses `send-test` may target. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | | Shared mailer (`apps/api/src/lib/mailer.ts`, also used by password reset). Port `465` = implicit TLS. `SMTP_URL` overrides host/port/user/pass. |
 | `APP_URL` | `http://localhost:5173` | Links in emails. |
