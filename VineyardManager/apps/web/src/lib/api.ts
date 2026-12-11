@@ -7,6 +7,8 @@ import {
   type ActivityType,
   type ApplyScheduleInput,
   type ApplyScheduleResult,
+  type ApplyShiftItem,
+  type ApplyShiftsResult,
   type AuthSession,
   type CalendarStage,
   type CloseSeasonPreview,
@@ -18,6 +20,7 @@ import {
   type PublicUser,
   type ReopenSeasonResult,
   type Row,
+  type SchedulePaceReport,
   type ScheduledTask,
   type SeasonDto,
   type TaskAdjustment,
@@ -327,6 +330,31 @@ export async function applyActiveSchedule(
     {
       method: "POST",
       body: JSON.stringify(payload),
+    },
+  );
+  return body.data;
+}
+
+export async function getSchedulePace(
+  vineyardId: string,
+  signal?: AbortSignal,
+): Promise<SchedulePaceReport> {
+  const body = await apiJson<{ data: SchedulePaceReport }>(
+    `/vineyards/${vineyardId}/schedule/pace`,
+    { signal },
+  );
+  return body.data;
+}
+
+export async function applyScheduleShifts(
+  vineyardId: string,
+  shifts: ApplyShiftItem[],
+): Promise<ApplyShiftsResult> {
+  const body = await apiJson<{ data: ApplyShiftsResult }>(
+    `/vineyards/${vineyardId}/schedule/apply-shifts`,
+    {
+      method: "POST",
+      body: JSON.stringify({ shifts }),
     },
   );
   return body.data;

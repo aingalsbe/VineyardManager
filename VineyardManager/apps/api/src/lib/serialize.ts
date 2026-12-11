@@ -3,6 +3,7 @@ import {
   calendarStageSchema,
   computeReopenableUntil,
   rowLayoutSchema,
+  seasonClimatePaceSchema,
   taskScheduleMetaSchema,
   varietyHarvestTagsSchema,
   varietyProfilesSchema,
@@ -15,6 +16,7 @@ import {
   type Row as RowDto,
   type RowLayout,
   type ScheduledTask,
+  type SeasonClimatePace,
   type SeasonDto,
   type SeasonStatus,
   type SeasonSummary,
@@ -240,6 +242,12 @@ function parseSummaryHistory(value: unknown): SeasonSummary[] {
   );
 }
 
+function parseClimatePace(value: unknown): SeasonClimatePace | null {
+  if (value == null) return null;
+  const parsed = seasonClimatePaceSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
 export function serializeSeason(
   record: Season,
   options: { includeSummary?: boolean } = {},
@@ -261,6 +269,7 @@ export function serializeSeason(
     reopenableUntil:
       record.status === "closed" ? computeReopenableUntil(record.closedAt) : null,
     hasSummary,
+    climatePace: parseClimatePace(record.climatePace),
     ...(options.includeSummary
       ? {
           summary: summary ?? summaryHistory[summaryHistory.length - 1] ?? null,

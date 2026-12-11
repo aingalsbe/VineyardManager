@@ -3,6 +3,7 @@ import {
   SEASON_ERROR_CODES,
   annualCalendarDueDate,
   applyScheduleSchema,
+  applyShiftsSchema,
   calendarTemplateFamily,
   localNoonInZone,
   undoAdjustmentsSchema,
@@ -15,6 +16,10 @@ import { HttpError } from "../../middleware/error-handler.js";
 import { requireOperate, requireSetup } from "../auth/auth.middleware.js";
 import { withSeasonWrite } from "../seasons/season-routing.js";
 import { isVineyardDormant } from "../seasons/seasons.service.js";
+import {
+  applySuggestedScheduleShifts,
+  evaluateVineyardSchedulePace,
+} from "./climate-pace.service.js";
 import {
   applyActiveSeasonSchedule,
   getActiveSeasonSchedulePreview,
@@ -162,6 +167,26 @@ vineyardScheduleRouter.post(
     const body = applyScheduleSchema.parse(req.body);
     const data = await applyActiveSeasonSchedule(vineyardId, body);
     res.status(data.createdTaskCount > 0 ? 201 : 200).json({ data });
+  },
+);
+
+vineyardScheduleRouter.get(
+  "/pace",
+  async (req: Request<{ vineyardId: string }>, res) => {
+    const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
+    const data = await evaluateVineyardSchedulePace(vineyardId);
+    res.json({ data });
+  },
+);
+
+vineyardScheduleRouter.post(
+  "/apply-shifts",
+  requireOperate,
+  async (req: Request<{ vineyardId: string }>, res) => {
+    const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
+    const body = applyShiftsSchema.parse(req.body);
+    const data = await applySuggestedScheduleShifts(vineyardId, body.shifts);
+    res.json({ data });
   },
 );
 

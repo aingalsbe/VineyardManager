@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle,
@@ -6,6 +6,7 @@ import {
   Grape,
   Map as MapIcon,
   Rows3,
+  ThermometerSun,
   Zap,
 } from "lucide-react";
 import {
@@ -13,6 +14,7 @@ import {
   type ActivityType,
   type Harvest,
   type RowHealth,
+  type SchedulePaceReport,
   type ScheduledTask,
 } from "@vineyard/shared";
 import { ActivityFormDialog } from "@/components/activities/ActivityFormDialog";
@@ -34,7 +36,7 @@ import { useVineyardHealth } from "@/hooks/useVineyardHealth";
 import { useVineyardWeather } from "@/hooks/useVineyardWeather";
 import { useVineyardRows } from "@/hooks/useVineyardRows";
 import { useVineyardTasks } from "@/hooks/useVineyardTasks";
-import { ApiError, updateTask } from "@/lib/api";
+import { ApiError, getSchedulePace, updateTask } from "@/lib/api";
 import { DORMANT_SWATCH, healthSwatch, isDormantHealth } from "@/lib/health";
 import { nextSeasonYear, startSeasonLabel } from "@/lib/seasonCopy";
 import { cn } from "@/lib/utils";
@@ -253,6 +255,24 @@ export function DashboardPage() {
     readyRows.find((row) => row.id === highlightRowId) ?? null;
   const vineyardId =
     rows.state.status === "ready" ? rows.state.vineyard.id : null;
+  const [paceReport, setPaceReport] = useState<SchedulePaceReport | null>(null);
+
+  useEffect(() => {
+    if (!vineyardId || isDormant) {
+      setPaceReport(null);
+      return;
+    }
+    const controller = new AbortController();
+    getSchedulePace(vineyardId, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setPaceReport(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPaceReport(null);
+      });
+    return () => controller.abort();
+  }, [vineyardId, isDormant]);
+
   const varieties = useMemo(() => buildVarietyLookup(readyRows), [readyRows]);
   const label = (row: Parameters<typeof rowLabel>[0]) => rowLabel(row, varieties);
 
@@ -599,6 +619,49 @@ export function DashboardPage() {
             ]);
           }}
         />
+      ) : null}
+
+      {!isDormant && paceReport?.available && paceReport.climatePace ? (
+        <section
+          aria-label="Season weather pace"
+          className="mb-4 flex flex-col gap-2 rounded-xl border border-border bg-card px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
+            <ThermometerSun
+              className="mt-0.5 size-4 shrink-0 text-primary sm:mt-0"
+              aria-hidden
+            />
+            <p className="min-w-0 text-sm text-foreground">
+              <span className="font-semibold">
+                {paceReport.year} Season Pace:
+              </span>{" "}
+              <span>{paceReport.climatePace.summary}</span>
+            </p>
+          </div>
+          {paceReport.suggestedShifts.length > 0 ||
+          paceReport.advisories.length > 0 ? (
+            <Button asChild size="smTouch" variant="outline" className="shrink-0">
+              <Link to="/tasks">
+                Review{" "}
+                {paceReport.suggestedShifts.length +
+                  paceReport.advisories.length}{" "}
+                weather{" "}
+                {paceReport.suggestedShifts.length +
+                  paceReport.advisories.length ===
+                1
+                  ? "update"
+                  : "updates"}
+              </Link>
+            </Button>
+          ) : (
+            <Link
+              to="/tasks"
+              className="shrink-0 text-sm font-medium text-primary hover:underline"
+            >
+              View schedule
+            </Link>
+          )}
+        </section>
       ) : null}
 
       {/* Weather pop-down portals into this container (covers the decision area). */}

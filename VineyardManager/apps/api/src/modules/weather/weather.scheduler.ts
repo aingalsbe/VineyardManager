@@ -1,6 +1,7 @@
 import { schedule, validate, type ScheduledTask } from "node-cron";
 import { config } from "../../config.js";
 import { pruneExpiredPasswordResets } from "../auth/account.service.js";
+import { refreshClimatePaceForActiveVineyards } from "../schedule/climate-pace.service.js";
 import { runDailyRainCheckForAllVineyards } from "./weather.service.js";
 
 /** 6:15 AM America/Chicago — odd minute avoids :00/:30 pile-ups. */
@@ -39,6 +40,17 @@ export function startWeatherScheduler(): ScheduledTask | null {
         }
       } catch (error) {
         console.error("[weather] daily rain check run failed", error);
+      }
+
+      try {
+        const paceResults = await refreshClimatePaceForActiveVineyards();
+        for (const r of paceResults) {
+          if (r.summary) {
+            console.log(`[schedule] ${r.vineyardName}: ${r.summary}`);
+          }
+        }
+      } catch (error) {
+        console.error("[schedule] daily climate pace refresh failed", error);
       }
 
       try {
