@@ -37,6 +37,26 @@ export interface DigestWeatherAlert {
   startsAt: string | null;
 }
 
+export interface DigestScheduleAdjustment {
+  taskId: string;
+  title: string;
+  /** New due date YYYY-MM-DD in the vineyard time zone. */
+  dueDate: string;
+  /** Original due date YYYY-MM-DD if known. */
+  originalDueDate: string | null;
+  reason: string;
+  /** ISO timestamp when the shift occurred. */
+  adjustedAt: string;
+  variety: string | null;
+}
+
+export interface DigestSeasonSchedule {
+  seasonYear: number;
+  paceSummary: string | null;
+  nextMilestoneText: string | null;
+  adjustmentsThisWeek: DigestScheduleAdjustment[];
+}
+
 export interface DigestData {
   vineyard: { id: string; name: string; timeZone: string };
   /** Monday of the digest week, YYYY-MM-DD in the vineyard time zone. */
@@ -56,6 +76,8 @@ export interface DigestData {
     upcoming: DigestTask[];
     listLimit: number;
   };
+  /** Optional adaptive season schedule pace + date adjustments made in the past 7 days. */
+  schedule?: DigestSeasonSchedule;
   weather: {
     available: boolean;
     /** Set when weather could not be loaded (digest still renders). */

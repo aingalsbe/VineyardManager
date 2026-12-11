@@ -1,12 +1,17 @@
-import { useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   TASK_STATUS_LABELS,
   TASK_STATUSES,
+  isoDateInZone,
+  type PhenologyMilestone,
+  type SchedulePaceReport,
   type ScheduledTask,
+  type SeasonMilestonesResponse,
   type TaskAdjustment,
   type TaskStatus,
 } from "@vineyard/shared";
+import { CalendarRange, List } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import {
   ActionNotice,
@@ -18,6 +23,7 @@ import {
 } from "@/components/ListChrome";
 import { PageHeader } from "@/components/PageHeader";
 import { SeasonPaceBanner } from "@/components/tasks/SeasonPaceBanner";
+import { SeasonTimelineView } from "@/components/tasks/SeasonTimelineView";
 import { TaskCard } from "@/components/tasks/TaskCard";
 import { TaskFormDialog } from "@/components/tasks/TaskFormDialog";
 import { Button } from "@/components/ui/button";
@@ -43,8 +49,25 @@ import {
   seasonEmptyState,
 } from "@/lib/seasonCopy";
 
+type TasksViewMode = "timeline" | "list";
+
 export function TasksPage() {
   const { canOperate, canSetup } = useRoleAccess();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const viewMode: TasksViewMode =
+    searchParams.get("view") === "list" ? "list" : "timeline";
+  const setViewMode = (next: TasksViewMode) => {
+    setSearchParams(
+      (prev) => {
+        const updated = new URLSearchParams(prev);
+        if (next === "timeline") updated.delete("view");
+        else updated.set("view", "list");
+        return updated;
+      },
+      { replace: true },
+    );
+  };
+
   const seasons = useVineyardSeasons();
   const [seasonFilter, setSeasonFilter] = useState("current");
   const [showRemoved, setShowRemoved] = useState(false);
@@ -56,10 +79,30 @@ export function TasksPage() {
   const [editing, setEditing] = useState<ScheduledTask | null>(null);
   const [rowFilter, setRowFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [varietyFilter, setVarietyFilter] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ListNotice | null>(null);
   const [paceRefreshKey, setPaceRefreshKey] = useState(0);
+  const [paceReport, setPaceReport] = useState<SchedulePaceReport | null>(null);
+  const [milestonesData, setMilestonesData] =
+    useState<SeasonMilestonesResponse | null>(null);
+  const [milestoneRequest, setMilestoneRequest] = useState<{
+    kind: PhenologyMilestone;
+    variety?: string | null;
+    nonce: number;
+  } | null>(null);
   const selectedSeason = resolveSeasonFilter(seasons, seasonFilter);
+
+  const handlePaceDataLoaded = useCallback(
+    (data: {
+      report: SchedulePaceReport | null;
+      milestones: SeasonMilestonesResponse | null;
+    }) => {
+      setPaceReport(data.report);
+      setMilestonesData(data.milestones);
+    },
+    [],
+  );
 
   const openCreate = () => {
     setEditing(null);
@@ -73,17 +116,57 @@ export function TasksPage() {
 
   const vineyardReady = state.status === "ready";
 
+  const vineyardVarieties = useMemo(() => {
+    if (state.status !== "ready") return [];
+    return [
+      ...new Set([
+        ...state.vineyard.varietyCatalog,
+        ...state.rows.map((r) => r.variety).filter(Boolean),
+        ...state.tasks.map((t) => t.variety ?? "").filter(Boolean),
+      ]),
+    ].sort((a, b) => a.localeCompare(b));
+  }, [state]);
+
+  const varietyLookup = useMemo(
+    () => (state.status === "ready" ? buildVarietyLookup(state.rows) : undefined),
+    [state],
+  );
+
   const visibleTasks = useMemo(() => {
     if (state.status !== "ready") return [];
+    const targetVarLower = varietyFilter.trim().toLowerCase();
     return state.tasks.filter((task) => {
       if (rowFilter === "__none__" && task.rowId) return false;
       if (rowFilter && rowFilter !== "__none__" && task.rowId !== rowFilter) {
         return false;
       }
       if (statusFilter && task.status !== statusFilter) return false;
+      if (targetVarLower && !showRemoved && viewMode === "timeline") {
+        const taskVar = task.variety?.trim().toLowerCase() ?? "";
+        const rowVar =
+          (task.rowId ? (varietyLookup?.get(task.rowId) ?? "") : "")
+            .trim()
+            .toLowerCase();
+        const isWholeVineyard = !task.variety && !task.rowId;
+        if (
+          !isWholeVineyard &&
+          taskVar !== targetVarLower &&
+          !rowVar.includes(targetVarLower)
+        ) {
+          return false;
+        }
+      }
       return true;
     });
-  }, [state, rowFilter, statusFilter]);
+  }, [
+    state,
+    rowFilter,
+    statusFilter,
+    varietyFilter,
+    showRemoved,
+    viewMode,
+    varietyLookup,
+  ]);
 
   const showAdjustmentsNotice = (
     vineyardId: string,
@@ -234,21 +317,59 @@ export function TasksPage() {
             : "Upcoming work and notifications. Link each task to a row when it applies to one place."
         }
         actions={
-          vineyardReady && canOperate ? (
-            <div className="flex flex-wrap gap-2">
-              <RecentlyRemovedToggle
-                showingRemoved={showRemoved}
-                listName="tasks"
-                onToggle={() => {
-                  setActionError(null);
-                  setNotice(null);
-                  setShowRemoved((v) => !v);
-                }}
-              />
+          vineyardReady ? (
+            <div className="flex flex-wrap items-center gap-2">
               {!showRemoved ? (
-                <Button type="button" onClick={openCreate}>
-                  New task
-                </Button>
+                <div
+                  className="inline-flex rounded-lg border border-border bg-card p-0.5 shadow-xs"
+                  role="group"
+                  aria-label="Tasks view mode"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={viewMode === "timeline"}
+                    onClick={() => setViewMode("timeline")}
+                    className={
+                      viewMode === "timeline"
+                        ? "inline-flex min-h-10 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground"
+                        : "inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted hover:text-foreground"
+                    }
+                  >
+                    <CalendarRange className="size-4" />
+                    Timeline
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewMode === "list"}
+                    onClick={() => setViewMode("list")}
+                    className={
+                      viewMode === "list"
+                        ? "inline-flex min-h-10 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground"
+                        : "inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted hover:text-foreground"
+                    }
+                  >
+                    <List className="size-4" />
+                    List
+                  </button>
+                </div>
+              ) : null}
+              {canOperate ? (
+                <>
+                  <RecentlyRemovedToggle
+                    showingRemoved={showRemoved}
+                    listName="tasks"
+                    onToggle={() => {
+                      setActionError(null);
+                      setNotice(null);
+                      setShowRemoved((v) => !v);
+                    }}
+                  />
+                  {!showRemoved ? (
+                    <Button type="button" onClick={openCreate}>
+                      New task
+                    </Button>
+                  ) : null}
+                </>
               ) : null}
             </div>
           ) : null
@@ -299,14 +420,11 @@ export function TasksPage() {
             <SeasonPaceBanner
               vineyardId={state.vineyard.id}
               timeZone={state.vineyard.timezone}
-              varieties={[
-                ...new Set([
-                  ...state.vineyard.varietyCatalog,
-                  ...state.rows.map((r) => r.variety).filter(Boolean),
-                ]),
-              ].sort((a, b) => a.localeCompare(b))}
+              varieties={vineyardVarieties}
               canOperate={canOperate}
               refreshKey={paceRefreshKey}
+              milestoneRequest={milestoneRequest}
+              onDataLoaded={handlePaceDataLoaded}
               onShiftsApplied={async (adjustments) => {
                 if (adjustments.length > 0) {
                   showAdjustmentsNotice(
@@ -449,15 +567,69 @@ export function TasksPage() {
               })()
             )
           ) : visibleTasks.length === 0 ? (
-            <EmptyState title="No tasks match these filters">
-              Clear the row or status filter to see the full list.
+            <EmptyState
+              title="No tasks match these filters"
+              action={
+                varietyFilter ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setVarietyFilter("")}
+                  >
+                    Show all varieties
+                  </Button>
+                ) : undefined
+              }
+            >
+              Clear the row, status, or variety filter to see the full schedule.
             </EmptyState>
+          ) : !showRemoved && viewMode === "timeline" ? (
+            <SeasonTimelineView
+              tasks={visibleTasks}
+              varieties={vineyardVarieties}
+              selectedVariety={varietyFilter}
+              onSelectVariety={setVarietyFilter}
+              timeZone={state.vineyard.timezone}
+              seasonYear={
+                selectedSeason?.year ??
+                paceReport?.year ??
+                Number(
+                  isoDateInZone(new Date(), state.vineyard.timezone).slice(0, 4),
+                )
+              }
+              paceReport={seasonFilter === "current" ? paceReport : null}
+              milestones={
+                seasonFilter === "current"
+                  ? (milestonesData?.milestones ?? [])
+                  : []
+              }
+              varietyLookup={varietyLookup ?? new Map()}
+              canOperate={canOperate}
+              isClosedSeason={selectedSeason?.status === "closed"}
+              onRecordMilestone={
+                canOperate && seasonFilter === "current"
+                  ? (kind, variety) =>
+                      setMilestoneRequest({
+                        kind,
+                        variety: variety ?? null,
+                        nonce: Date.now(),
+                      })
+                  : undefined
+              }
+              onEdit={canOperate ? openEdit : undefined}
+              onStatusChange={
+                canOperate
+                  ? (item, status) => void handleStatusChange(item, status)
+                  : undefined
+              }
+              onDelete={canOperate ? openDelete : undefined}
+            />
           ) : (
             <ul className="space-y-3">
               {visibleTasks.map((task) => (
                 <li key={task.id}>
                   <TaskCard
-                    varietyLookup={buildVarietyLookup(state.rows)}
+                    varietyLookup={varietyLookup}
                     task={task}
                     onEdit={canOperate && !showRemoved ? openEdit : undefined}
                     onStatusChange={

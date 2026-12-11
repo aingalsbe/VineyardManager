@@ -69,6 +69,8 @@ export function SeasonPaceBanner({
   varieties = [],
   canOperate,
   refreshKey = 0,
+  milestoneRequest = null,
+  onDataLoaded,
   onShiftsApplied,
   onAdvisoryTaskCreated,
   onMilestoneRecorded,
@@ -79,6 +81,16 @@ export function SeasonPaceBanner({
   canOperate: boolean;
   /** Increment to trigger a background re-check after task edits/completions. */
   refreshKey?: number;
+  /** Optional external request (e.g., from SeasonTimelineView stage header) to open MilestoneLogDialog. */
+  milestoneRequest?: {
+    kind: PhenologyMilestone;
+    variety?: string | null;
+    nonce: number;
+  } | null;
+  onDataLoaded?: (data: {
+    report: SchedulePaceReport | null;
+    milestones: SeasonMilestonesResponse | null;
+  }) => void;
   onShiftsApplied: (adjustments: TaskAdjustment[]) => Promise<void> | void;
   onAdvisoryTaskCreated: (title: string) => Promise<void> | void;
   onMilestoneRecorded?: (result: RecordMilestoneResult) => Promise<void> | void;
@@ -100,6 +112,9 @@ export function SeasonPaceBanner({
   const [milestoneDialogOpen, setMilestoneDialogOpen] = useState(false);
   const [milestoneInitialKind, setMilestoneInitialKind] =
     useState<PhenologyMilestone>("bud_break");
+  const [milestoneInitialVariety, setMilestoneInitialVariety] = useState<
+    string | null
+  >(null);
 
   const loadPace = useCallback(
     async (opts: { silent?: boolean; signal?: AbortSignal } = {}) => {
@@ -137,6 +152,17 @@ export function SeasonPaceBanner({
     void loadPace({ silent: refreshKey > 0, signal: controller.signal });
     return () => controller.abort();
   }, [loadPace, refreshKey]);
+
+  useEffect(() => {
+    onDataLoaded?.({ report, milestones: milestonesData });
+  }, [onDataLoaded, report, milestonesData]);
+
+  useEffect(() => {
+    if (!milestoneRequest) return;
+    setMilestoneInitialKind(milestoneRequest.kind);
+    setMilestoneInitialVariety(milestoneRequest.variety ?? null);
+    setMilestoneDialogOpen(true);
+  }, [milestoneRequest]);
 
   const toggleShift = (id: string, checked: boolean) => {
     setSelectedIds((prev) => {
@@ -223,6 +249,7 @@ export function SeasonPaceBanner({
 
   const openRecordMilestone = (kind: PhenologyMilestone = "bud_break") => {
     setMilestoneInitialKind(kind);
+    setMilestoneInitialVariety(null);
     setMilestoneDialogOpen(true);
   };
 
@@ -324,6 +351,7 @@ export function SeasonPaceBanner({
           timeZone={timeZone}
           varieties={varieties}
           initialMilestone={milestoneInitialKind}
+          initialVariety={milestoneInitialVariety}
           onClose={() => setMilestoneDialogOpen(false)}
           onSaved={async (result) => {
             setMilestonesData((prev) =>
@@ -649,6 +677,7 @@ export function SeasonPaceBanner({
         timeZone={timeZone}
         varieties={varieties}
         initialMilestone={milestoneInitialKind}
+        initialVariety={milestoneInitialVariety}
         open={milestoneDialogOpen}
         onClose={() => setMilestoneDialogOpen(false)}
         onSaved={async (result) => {

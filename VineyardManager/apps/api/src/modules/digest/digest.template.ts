@@ -370,6 +370,48 @@ function weatherHtml(data: DigestData): string {
   return block(rows);
 }
 
+function scheduleHtml(data: DigestData): string {
+  const schedule = data.schedule;
+  if (!schedule) return "";
+  let rows = "";
+
+  const paceBits = [schedule.paceSummary, schedule.nextMilestoneText].filter(
+    (v): v is string => Boolean(v),
+  );
+  if (paceBits.length > 0) {
+    rows += notice(
+      `<strong>${schedule.seasonYear} season pace:</strong> ${esc(paceBits.join(` ${MIDDOT} `))}`,
+    );
+    if (schedule.adjustmentsThisWeek.length > 0) {
+      rows += spacer(12);
+    }
+  }
+
+  if (schedule.adjustmentsThisWeek.length > 0) {
+    rows += subHeading(
+      `Date shifts this week (${schedule.adjustmentsThisWeek.length})`,
+      undefined,
+      paceBits.length > 0 ? 4 : 0,
+    );
+    for (const adj of schedule.adjustmentsThisWeek) {
+      const dueStr = formatCalendarDate(adj.dueDate, {
+        weekday: false,
+        year: !sameYear(adj.dueDate, data.asOfDate),
+      });
+      const varietyTag = adj.variety
+        ? ` <span style="color:${COLOR.muted};">&middot; ${esc(oneLine(adj.variety))}</span>`
+        : "";
+      rows += `<tr><td style="padding:8px 0 8px 12px;border-left:3px solid ${COLOR.primary};${BASE_TEXT}">
+<div style="font-size:15px;line-height:21px;font-weight:600;color:${COLOR.ink};${WRAP}">${esc(oneLine(adj.title))}${varietyTag}</div>
+<div style="font-size:13px;line-height:19px;color:${COLOR.primary};font-weight:600;${WRAP}">Now due ${esc(dueStr)}</div>
+<div style="font-size:13px;line-height:19px;color:${COLOR.muted};${WRAP}">${esc(oneLine(adj.reason))}</div>
+</td></tr>${spacer(8)}`;
+    }
+  }
+
+  return block(rows);
+}
+
 function ctaHtml(appUrl: string, tasksUrl: string): string {
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="border-collapse:separate;"><tr>
 <td align="center" bgcolor="${COLOR.primary}" style="background-color:${COLOR.primary};border-radius:6px;">
@@ -424,6 +466,8 @@ export function render(data: DigestData): { subject: string; html: string; text:
 <tr><td class="vm-px" style="padding:8px 24px 24px 24px;">${healthHtml(data)}</td></tr>
 ${sectionHeading("Tasks")}
 <tr><td class="vm-px" style="padding:12px 24px 16px 24px;">${tasksHtml(data, tasksUrl)}</td></tr>
+${data.schedule ? `${sectionHeading("Schedule updates this week")}
+<tr><td class="vm-px" style="padding:12px 24px 16px 24px;">${scheduleHtml(data)}</td></tr>` : ""}
 ${sectionHeading("Weather")}
 <tr><td class="vm-px" style="padding:8px 24px 24px 24px;">${weatherHtml(data)}</td></tr>
 <tr><td class="vm-px" align="center" style="padding:24px 24px 28px 24px;border-top:1px solid ${COLOR.border};">${ctaHtml(appUrl, tasksUrl)}</td></tr>
@@ -508,6 +552,30 @@ ${esc(weatherNote)}
     }
   }
   blank();
+
+  if (data.schedule) {
+    L.push(...underline("SCHEDULE UPDATES THIS WEEK"));
+    const paceBits = [
+      data.schedule.paceSummary,
+      data.schedule.nextMilestoneText,
+    ].filter((v): v is string => Boolean(v));
+    if (paceBits.length > 0) {
+      para(`${data.schedule.seasonYear} season pace: ${paceBits.join(` ${MIDDOT} `)}`);
+    }
+    if (data.schedule.adjustmentsThisWeek.length > 0) {
+      if (paceBits.length > 0) blank();
+      L.push(`Date shifts this week (${data.schedule.adjustmentsThisWeek.length})`);
+      for (const adj of data.schedule.adjustmentsThisWeek) {
+        const dueStr = formatCalendarDate(adj.dueDate, {
+          weekday: false,
+          year: !sameYear(adj.dueDate, data.asOfDate),
+        });
+        item(`${adj.title}${adj.variety ? ` (${adj.variety})` : ""}`);
+        L.push(...wrap(`Now due ${dueStr} ${MIDDOT} ${adj.reason}`, 72, "  "));
+      }
+    }
+    blank();
+  }
 
   L.push(...underline("WEATHER"));
   if (!weather.available) {

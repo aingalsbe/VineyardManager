@@ -254,7 +254,7 @@ Shipped:
 
 ## Weekly digest
 
-One email per week per eligible recipient: overdue + upcoming (7-day) open tasks, weather alerts / outlook, and vineyard health. Data is built by `digest.service.ts` (`DigestData` in `digest.types.ts`); HTML/text/subject come from `digest.template.ts` (`render(data)`).
+One email per week per eligible recipient: overdue + upcoming (7-day) open tasks, optional season pace + schedule adjustments from the past 7 days (`schedule`), weather alerts / outlook, and vineyard health. Data is built by `digest.service.ts` (`DigestData` in `digest.types.ts`); HTML/text/subject come from `digest.template.ts` (`render(data)`).
 
 | Method | Path | Description |
 | --- | --- | --- |
