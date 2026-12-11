@@ -1,7 +1,7 @@
 {
   "name": "vineyard-manager",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Operations platform for a small vineyard: map, health, tasks, harvests, and field-ready logging.",
   "packageManager": "pnpm@10.14.0",
   "engines": {

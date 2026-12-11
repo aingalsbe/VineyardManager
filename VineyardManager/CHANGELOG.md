@@ -4,6 +4,26 @@ All notable changes to Vineyard Manager are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] — 2026-12-11
+
+Adaptive Season Timelines (First Bud to Last Harvest): variety-aware schedule building, automatic completion sliding with Undo, live YTD weather/GDD pace & prevailing weather suggestions, observed phenology milestones, visual Season Timeline UI, and Weekly Digest schedule updates ([PR #5](https://github.com/aingalsbe/VineyardManager/pull/5), [PR #6](https://github.com/aingalsbe/VineyardManager/pull/6), [PR #7](https://github.com/aingalsbe/VineyardManager/pull/7), [PR #8](https://github.com/aingalsbe/VineyardManager/pull/8)).
+
+### Added
+- **Variety phenology profiles & active-season Schedule Builder (Slice 1):** Added `Vineyard.varietyProfiles` (bud break timing, harvest window, traits: `tight_clusters`, `high_vigor`, `cold_tender`) and active-season schedule generation (`GET /schedule/preview`, `POST /schedule/apply`) backed by 10-year Open-Meteo climate history (or fixed fallback). Keeps vineyard-wide work single-task while emitting variety-specific tasks where biology diverges (early-bud frost watch, high-vigor shoot thinning, tight-cluster canopy airflow, per-variety Brix & harvest windows).
+- **Automatic task-completion sliding, manual date pinning & Log Work ↔ Task sync (Slice 2):** Completing a task automatically slides unlocked downstream cadence/dependent tasks with a 1-click **Undo** banner (`POST /schedule/undo-adjustments`). Editing a task due date pins `scheduleMeta.dateLocked` (overridable in the task form). Logging work matching an open task within ±7 days offers a pre-checked **"Also mark '<Task>' complete"** option; logging harvests automatically progresses matching variety harvest tasks.
+- **Live YTD GDD pace & prevailing 7-day weather engine (Slice 3):** Evaluates YTD base-50°F growing degree days vs. 10-year normal (`Season.climatePace`, `GET /schedule/pace`) plus 5 prevailing weather rules (GDD pace with ±3-day deadband, spray rain/wind window, wet-spell disease watch, post-bud frost watch, dry-spell irrigation), refreshed daily by the active-season-gated weather cron and reviewable behind a 1-click **"Apply suggested shifts"** panel (`POST /schedule/apply-shifts`).
+- **Observed phenology milestones (Slice 4):** Record actual `bud_break`, `bloom`, `veraison`, `first_harvest`, and `dormancy` dates (`Season.milestones`, `GET/POST/DELETE /schedule/milestones` + `/preview`) with strict variety scope isolation, downstream shift preview + Undo, automatic `first_harvest` capture on first pick of each variety in `POST /harvests`, and archival into frozen Past Season snapshots/summaries.
+- **Visual Season Timeline UI, Dashboard next-milestone strip & Weekly Digest schedule updates (Slice 5):** Added a `Timeline | List` toggle on Tasks with a 6-stage horizontal progress bar + live **Today** marker, variety filter chips, stage-grouped vertical timeline with Observed vs. Estimated milestone anchors and 1-click **Record actual date** triggers, next-milestone countdown on the Dashboard Season Pace strip, and an optional **"Schedule updates this week"** section in the Monday Weekly Digest email.
+
+### Database Migrations
+- `20261211120000_adaptive_schedule_profiles_and_meta` — `Vineyard.varietyProfiles`, `Task.stage`, `Task.variety`, `Task.scheduleMeta`.
+- `20261211160000_add_season_climate_pace` — `Season.climatePace`.
+- `20261211180000_add_season_milestones` — `Season.milestones`.
+All three migrations are purely additive and preserve all existing data and partial unique indexes.
+
+### Fixed
+- **`POST /weather/daily-check` upstream error handling:** Open-Meteo failures now return structured `502 WEATHER_UNAVAILABLE` instead of an unhandled `500`.
+
 ## [1.2.0] — 2026-12-06
 
 Proportional vine-icon row visuals and active-season automation gating.
