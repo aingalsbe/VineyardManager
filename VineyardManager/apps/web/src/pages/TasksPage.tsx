@@ -4,6 +4,7 @@ import {
   TASK_STATUS_LABELS,
   TASK_STATUSES,
   type ScheduledTask,
+  type TaskAdjustment,
   type TaskStatus,
 } from "@vineyard/shared";
 import { EmptyState } from "@/components/EmptyState";
@@ -24,7 +25,13 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useRoleAccess } from "@/hooks/useRoleAccess";
 import { useVineyardSeasons } from "@/hooks/useVineyardSeasons";
 import { useVineyardTasks } from "@/hooks/useVineyardTasks";
-import { ApiError, deleteTask, restoreTask, updateTask } from "@/lib/api";
+import {
+  ApiError,
+  deleteTask,
+  restoreTask,
+  undoScheduleAdjustments,
+  updateTaskWithAdjustments,
+} from "@/lib/api";
 import { formatShortDate } from "@/lib/format";
 import { buildVarietyLookup, rowLabel } from "@/lib/rowLabel";
 import {
@@ -76,15 +83,64 @@ export function TasksPage() {
     });
   }, [state, rowFilter, statusFilter]);
 
+  const showAdjustmentsNotice = (
+    vineyardId: string,
+    prefix: string,
+    adjustedTasks: TaskAdjustment[],
+  ) => {
+    if (adjustedTasks.length === 0) return;
+    const summary = adjustedTasks
+      .slice(0, 3)
+      .map((a) => `${a.title} (${a.deltaDays > 0 ? `+${a.deltaDays}d` : `${a.deltaDays}d`})`)
+      .join(", ");
+    const extra =
+      adjustedTasks.length > 3 ? ` +${adjustedTasks.length - 3} more` : "";
+    setNotice({
+      tone: "ok",
+      text: `${prefix} Adjusted ${adjustedTasks.length} follow-up ${adjustedTasks.length === 1 ? "task" : "tasks"}: ${summary}${extra}.`,
+      undo: async () => {
+        try {
+          await undoScheduleAdjustments(
+            vineyardId,
+            adjustedTasks.map((a) => ({
+              taskId: a.taskId,
+              previousDueAt: a.previousDueAt,
+            })),
+          );
+          setNotice({ tone: "ok", text: "Schedule shifts undone." });
+          await reload({ silent: true });
+        } catch (error) {
+          setNotice({
+            tone: "error",
+            text:
+              error instanceof ApiError
+                ? error.message
+                : "Could not undo schedule shifts.",
+          });
+        }
+      },
+    });
+  };
+
   const handleStatusChange = async (
     task: ScheduledTask,
     status: TaskStatus,
   ) => {
     if (state.status !== "ready") return;
+    const vineyardId = state.vineyard.id;
     setActionError(null);
     setNotice(null);
     try {
-      await updateTask(state.vineyard.id, task.id, { status });
+      const result = await updateTaskWithAdjustments(vineyardId, task.id, {
+        status,
+      });
+      if (result.adjustedTasks.length > 0) {
+        showAdjustmentsNotice(
+          vineyardId,
+          `Completed “${task.title}”.`,
+          result.adjustedTasks,
+        );
+      }
       await reload({ silent: true });
     } catch (error) {
       setActionError(
@@ -377,7 +433,18 @@ export function TasksPage() {
             task={editing}
             open={dialogOpen}
             onClose={() => setDialogOpen(false)}
-            onSaved={() => reload({ silent: true })}
+            onSaved={async (meta) => {
+              if (meta?.adjustedTasks && meta.adjustedTasks.length > 0) {
+                showAdjustmentsNotice(
+                  state.vineyard.id,
+                  meta.taskTitle
+                    ? `Updated “${meta.taskTitle}”.`
+                    : "Task updated.",
+                  meta.adjustedTasks,
+                );
+              }
+              await reload({ silent: true });
+            }}
           />
 
           <ConfirmDialog

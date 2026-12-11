@@ -1,4 +1,19 @@
+import type {
+  VARIETY_BUD_BREAK_TIMINGS,
+  VARIETY_TRAITS,
+} from "./constants.js";
 import type { VarietyHarvestTiming } from "./seasons.js";
+
+export type VarietyBudBreakTiming = (typeof VARIETY_BUD_BREAK_TIMINGS)[number];
+export type VarietyTrait = (typeof VARIETY_TRAITS)[number];
+
+export interface VarietyProfile {
+  budBreak?: VarietyBudBreakTiming;
+  harvest?: VarietyHarvestTiming;
+  traits?: VarietyTrait[];
+}
+
+export type VarietyProfiles = Record<string, VarietyProfile>;
 
 export interface CalendarRuleCitation {
   id: string;
@@ -8,7 +23,8 @@ export interface CalendarRuleCitation {
 }
 
 /**
- * Cited university guides and explicitly labeled estimates from docs/season-close-new-plan.md §4 (E2, D-10).
+ * Cited university guides and explicitly labeled estimates from docs/season-close-new-plan.md §4 (E2, D-10),
+ * expanded with cultivar bud-break & canopy/Brix phenology rules (v1.3.0 Slice 1).
  */
 export const SEASON_CALENDAR_RULES = {
   budBreak: {
@@ -17,6 +33,8 @@ export const SEASON_CALENDAR_RULES = {
     source: "Estimate (150–250 GDD base 50°F from Jan 1; varies by variety)",
     isEstimate: true,
     gddTarget: 200,
+    earlyOffsetDays: -7,
+    lateOffsetDays: 7,
   },
   dormantPruning: {
     id: "dormant_pruning",
@@ -24,6 +42,27 @@ export const SEASON_CALENDAR_RULES = {
     source: "Estimate (14 days before estimated bud break)",
     isEstimate: true,
     daysBeforeBudBreak: 14,
+  },
+  shootThinning: {
+    id: "shoot_thinning",
+    label: "~21 days after bud break for high-vigor varieties",
+    source: "Midwest viticulture canopy guide (~21 days after bud break for high-vigor varieties)",
+    isEstimate: true,
+    daysAfterBudBreak: 21,
+  },
+  canopyAirflow: {
+    id: "canopy_airflow",
+    label: "~14 days after bloom for tight-cluster varieties",
+    source: "Midwest bunch-rot management guide (~14 days after bloom for tight-cluster varieties)",
+    isEstimate: true,
+    daysAfterBloom: 14,
+  },
+  brixCheck: {
+    id: "brix_check",
+    label: "~14 days before variety harvest window",
+    source: "Estimate (~14 days before expected variety harvest window)",
+    isEstimate: true,
+    daysBeforeHarvest: 14,
   },
   halfWeightEarly: {
     id: "half_weight_early",
@@ -97,48 +136,152 @@ export interface VarietyTimingSuggestion {
   source: string;
 }
 
-const WELL_KNOWN_VARIETIES: ReadonlyArray<{
+export interface VarietyProfileSuggestion {
+  budBreak: VarietyBudBreakTiming;
+  harvest: VarietyHarvestTiming;
+  traits: VarietyTrait[];
+  source: string;
+}
+
+const WELL_KNOWN_VARIETY_PROFILES: ReadonlyArray<{
   names: readonly string[];
-  timing: VarietyHarvestTiming;
+  budBreak: VarietyBudBreakTiming;
+  harvest: VarietyHarvestTiming;
+  traits: readonly VarietyTrait[];
   source: string;
 }> = [
   {
-    names: ["chardonnay", "pinot noir", "concord"],
-    timing: "early",
+    names: ["chardonnay"],
+    budBreak: "early",
+    harvest: "early",
+    traits: ["cold_tender"],
     source: "Michigan State Extension",
   },
   {
-    names: ["seyval", "seyval blanc", "traminette", "merlot", "chardonel"],
-    timing: "mid",
+    names: ["pinot noir"],
+    budBreak: "early",
+    harvest: "early",
+    traits: ["tight_clusters", "cold_tender"],
     source: "Michigan State Extension",
   },
   {
-    names: ["marquette", "frontenac", "vignoles"],
-    timing: "late",
+    names: ["concord"],
+    budBreak: "early",
+    harvest: "early",
+    traits: ["high_vigor"],
+    source: "Michigan State Extension",
+  },
+  {
+    names: ["chardonel"],
+    budBreak: "early",
+    harvest: "mid",
+    traits: ["cold_tender"],
+    source: "Michigan State Extension",
+  },
+  {
+    names: ["seyval", "seyval blanc"],
+    budBreak: "mid",
+    harvest: "mid",
+    traits: ["tight_clusters"],
+    source: "Michigan State Extension",
+  },
+  {
+    names: ["traminette"],
+    budBreak: "mid",
+    harvest: "mid",
+    traits: [],
+    source: "Michigan State Extension",
+  },
+  {
+    names: ["merlot"],
+    budBreak: "mid",
+    harvest: "mid",
+    traits: ["cold_tender"],
+    source: "Michigan State Extension",
+  },
+  {
+    names: ["chambourcin"],
+    budBreak: "mid",
+    harvest: "late",
+    traits: ["cold_tender"],
+    source: "Midwest viticulture guides (late-season hybrid)",
+  },
+  {
+    names: ["vignoles"],
+    budBreak: "late",
+    harvest: "late",
+    traits: ["tight_clusters"],
     source: "Nebraska study (2,750–3,030 GDD)",
   },
   {
-    names: ["norton", "cynthiana", "cabernet sauvignon"],
-    timing: "late",
+    names: ["marquette"],
+    budBreak: "early",
+    harvest: "late",
+    traits: [],
+    source: "Nebraska study (2,750–3,030 GDD)",
+  },
+  {
+    names: ["frontenac"],
+    budBreak: "early",
+    harvest: "late",
+    traits: ["high_vigor"],
+    source: "Nebraska study (2,750–3,030 GDD)",
+  },
+  {
+    names: ["norton", "cynthiana"],
+    budBreak: "late",
+    harvest: "late",
+    traits: ["high_vigor"],
+    source: "Extension cultivar maturity guides (late-season)",
+  },
+  {
+    names: ["cabernet sauvignon"],
+    budBreak: "late",
+    harvest: "late",
+    traits: ["cold_tender"],
     source: "Extension cultivar maturity guides (late-season)",
   },
 ];
 
-const SUGGESTION_LOOKUP = new Map<string, VarietyTimingSuggestion>();
-for (const group of WELL_KNOWN_VARIETIES) {
-  for (const name of group.names) {
-    SUGGESTION_LOOKUP.set(name, { timing: group.timing, source: group.source });
+const PROFILE_LOOKUP = new Map<string, VarietyProfileSuggestion>();
+for (const entry of WELL_KNOWN_VARIETY_PROFILES) {
+  for (const name of entry.names) {
+    PROFILE_LOOKUP.set(name, {
+      budBreak: entry.budBreak,
+      harvest: entry.harvest,
+      traits: [...entry.traits],
+      source: entry.source,
+    });
   }
 }
 
 /**
- * Look up a non-binding early/mid/late suggestion for well-known grape varieties (E4).
+ * Look up a non-binding cultivar phenology suggestion (bud break, harvest, traits).
+ * Unknown varieties return null. Suggestions are NEVER auto-saved without user confirmation.
+ */
+export function suggestVarietyProfile(
+  varietyName: string,
+): VarietyProfileSuggestion | null {
+  const key = varietyName.trim().toLowerCase();
+  if (!key) return null;
+  const found = PROFILE_LOOKUP.get(key);
+  if (!found) return null;
+  return {
+    budBreak: found.budBreak,
+    harvest: found.harvest,
+    traits: [...found.traits],
+    source: found.source,
+  };
+}
+
+/**
+ * Look up a non-binding early/mid/late harvest suggestion for well-known grape varieties (E4).
  * Unknown varieties return null. Suggestions are NEVER auto-saved without user confirmation.
  */
 export function suggestVarietyHarvestTiming(
   varietyName: string,
 ): VarietyTimingSuggestion | null {
-  const key = varietyName.trim().toLowerCase();
-  if (!key) return null;
-  return SUGGESTION_LOOKUP.get(key) ?? null;
+  const profile = suggestVarietyProfile(varietyName);
+  if (!profile) return null;
+  return { timing: profile.harvest, source: profile.source };
 }

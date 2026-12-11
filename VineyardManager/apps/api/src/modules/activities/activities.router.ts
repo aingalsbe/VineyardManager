@@ -1,17 +1,20 @@
 import {
+  OPEN_TASK_STATUSES,
   activityScopeSchema,
   activityTypeSchema,
   createActivitySchema,
   listPaginationQuerySchema,
   updateActivitySchema,
+  type TaskAdjustment,
 } from "@vineyard/shared";
 import { Prisma } from "@prisma/client";
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { prisma } from "../../db/prisma.js";
-import { serializeActivity } from "../../lib/serialize.js";
+import { serializeActivity, serializeTask } from "../../lib/serialize.js";
 import { HttpError } from "../../middleware/error-handler.js";
 import { getAuthUser, requireOperate } from "../auth/auth.middleware.js";
+import { applyCompletionAdjustmentsTx } from "../schedule/schedule.service.js";
 import { withSeasonWrite } from "../seasons/season-routing.js";
 import {
   assertSeasonWritable,
@@ -60,7 +63,7 @@ async function performerNamesById(
 async function requireVineyard(vineyardId: string) {
   const vineyard = await prisma.vineyard.findFirst({
     where: { id: vineyardId, deletedAt: null },
-    select: { id: true },
+    select: { id: true, timezone: true },
   });
   if (!vineyard) {
     throw new HttpError(404, "NOT_FOUND", "Vineyard not found");
@@ -126,7 +129,7 @@ vineyardActivitiesRouter.post(
   requireOperate,
   async (req: Request<{ vineyardId: string }>, res) => {
     const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
-    await requireVineyard(vineyardId);
+    const vineyard = await requireVineyard(vineyardId);
     const actor = getAuthUser(req);
     const body = createActivitySchema.parse(req.body);
 
@@ -167,8 +170,11 @@ vineyardActivitiesRouter.post(
       scopeId = row.id;
     }
 
-    const activity = await withSeasonWrite(vineyardId, (tx, seasonId) =>
-      tx.activity.create({
+    const performedAt = parsePerformedAt(body.performedAt);
+    const timeZone = vineyard.timezone || "America/Chicago";
+
+    const result = await withSeasonWrite(vineyardId, async (tx, seasonId) => {
+      const activity = await tx.activity.create({
         data: {
           vineyardId,
           seasonId,
@@ -176,17 +182,56 @@ vineyardActivitiesRouter.post(
           scopeType: body.scopeType,
           scopeId,
           activityType: body.activityType,
-          performedAt: parsePerformedAt(body.performedAt),
+          performedAt,
           performedBy: actor.id,
           details: (body.details ?? {}) as Prisma.InputJsonValue,
           source: body.source,
         },
         include: activityWithRow,
-      }),
-    );
+      });
+
+      let completedTask = null;
+      let adjustedTasks: TaskAdjustment[] = [];
+
+      if (body.completeTaskId) {
+        const target = await tx.task.findFirst({
+          where: {
+            id: body.completeTaskId,
+            vineyardId,
+            seasonId,
+            deletedAt: null,
+            status: { in: [...OPEN_TASK_STATUSES] },
+          },
+        });
+        if (target) {
+          completedTask = await tx.task.update({
+            where: { id: target.id },
+            data: { status: "acknowledged" },
+            include: activityWithRow,
+          });
+          adjustedTasks = await applyCompletionAdjustmentsTx(tx, {
+            vineyardId,
+            seasonId,
+            completedTask: {
+              id: completedTask.id,
+              templateKey: completedTask.templateKey,
+              title: completedTask.title,
+            },
+            completedAt: performedAt,
+            timeZone,
+          });
+        }
+      }
+
+      return { activity, completedTask, adjustedTasks };
+    });
 
     res.status(201).json({
-      data: serializeActivity(activity, actor.displayName),
+      data: serializeActivity(result.activity, actor.displayName),
+      ...(result.completedTask
+        ? { completedTask: serializeTask(result.completedTask) }
+        : {}),
+      adjustedTasks: result.adjustedTasks,
     });
   },
 );

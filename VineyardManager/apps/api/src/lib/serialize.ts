@@ -1,11 +1,15 @@
 import type { Activity, Harvest, Row, Season, Task, User, Vineyard } from "@prisma/client";
 import {
+  calendarStageSchema,
   computeReopenableUntil,
   rowLayoutSchema,
+  taskScheduleMetaSchema,
   varietyHarvestTagsSchema,
+  varietyProfilesSchema,
   type Activity as ActivityDto,
   type ActivityScope,
   type ActivitySource,
+  type CalendarStage,
   type Harvest as HarvestDto,
   type PublicUser,
   type Row as RowDto,
@@ -14,7 +18,9 @@ import {
   type SeasonDto,
   type SeasonStatus,
   type SeasonSummary,
+  type TaskScheduleMeta,
   type VarietyHarvestTags,
+  type VarietyProfiles,
   type Vineyard as VineyardDto,
 } from "@vineyard/shared";
 
@@ -38,6 +44,22 @@ function parseVarietyCatalog(value: unknown): string[] {
 export function parseVarietyHarvestTags(value: unknown): VarietyHarvestTags {
   const parsed = varietyHarvestTagsSchema.safeParse(value);
   return parsed.success ? parsed.data : {};
+}
+
+export function parseVarietyProfiles(value: unknown): VarietyProfiles {
+  const parsed = varietyProfilesSchema.safeParse(value);
+  return parsed.success ? parsed.data : {};
+}
+
+export function parseCalendarStage(value: unknown): CalendarStage | null {
+  const parsed = calendarStageSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export function parseTaskScheduleMeta(value: unknown): TaskScheduleMeta | null {
+  if (value == null) return null;
+  const parsed = taskScheduleMetaSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 export function serializePublicUser(
@@ -65,6 +87,7 @@ export function serializeVineyard(row: Vineyard): VineyardDto {
       row.healthThresholds as unknown as VineyardDto["healthThresholds"],
     varietyCatalog: parseVarietyCatalog(row.varietyCatalog),
     varietyHarvestTags: parseVarietyHarvestTags(row.varietyHarvestTags),
+    varietyProfiles: parseVarietyProfiles(row.varietyProfiles),
     hasLogo: Boolean(row.logoPath),
     rowLayout: parseRowLayout(row.rowLayout),
     createdAt: row.createdAt.toISOString(),
@@ -138,6 +161,9 @@ export function serializeTask(
     dueAt: record.dueAt.toISOString(),
     status: record.status,
     relatedActivityType: record.relatedActivityType,
+    stage: parseCalendarStage(record.stage),
+    variety: record.variety ?? null,
+    scheduleMeta: parseTaskScheduleMeta(record.scheduleMeta),
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
     deletedAt: record.deletedAt?.toISOString() ?? null,

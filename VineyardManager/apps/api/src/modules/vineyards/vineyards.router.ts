@@ -8,7 +8,7 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import multer from "multer";
 import { z } from "zod";
 import { prisma } from "../../db/prisma.js";
-import { serializeVineyard } from "../../lib/serialize.js";
+import { parseVarietyProfiles, serializeVineyard } from "../../lib/serialize.js";
 import { HttpError } from "../../middleware/error-handler.js";
 import { getAuthUser, requireSetup } from "../auth/auth.middleware.js";
 import { invalidateVineyardWeather } from "../weather/weather.cache.js";
@@ -174,7 +174,7 @@ vineyardsRouter.get("/:id", async (req: Request<{ id: string }>, res) => {
 vineyardsRouter.patch("/:id", requireSetup, async (req: Request<{ id: string }>, res) => {
   const id = idParam.parse(req.params.id);
   const body = updateVineyardSchema.parse(req.body);
-  await requireVineyard(id);
+  const existingVineyard = await requireVineyard(id);
 
   const data: Prisma.VineyardUpdateInput = {};
   if (body.name !== undefined) data.name = body.name;
@@ -198,8 +198,30 @@ vineyardsRouter.patch("/:id", requireSetup, async (req: Request<{ id: string }>,
   if (body.varietyCatalog !== undefined) {
     data.varietyCatalog = body.varietyCatalog as Prisma.InputJsonValue;
   }
+  if (body.varietyProfiles !== undefined) {
+    data.varietyProfiles = body.varietyProfiles as Prisma.InputJsonValue;
+    if (body.varietyHarvestTags === undefined) {
+      const syncedTags: Record<string, "early" | "mid" | "late"> = {};
+      for (const [name, profile] of Object.entries(body.varietyProfiles)) {
+        if (profile.harvest) syncedTags[name] = profile.harvest;
+      }
+      data.varietyHarvestTags = syncedTags as Prisma.InputJsonValue;
+    }
+  }
   if (body.varietyHarvestTags !== undefined) {
     data.varietyHarvestTags = body.varietyHarvestTags as Prisma.InputJsonValue;
+    if (body.varietyProfiles === undefined) {
+      const mergedProfiles = {
+        ...parseVarietyProfiles(existingVineyard.varietyProfiles),
+      };
+      for (const [name, timing] of Object.entries(body.varietyHarvestTags)) {
+        mergedProfiles[name] = {
+          ...(mergedProfiles[name] ?? {}),
+          harvest: timing,
+        };
+      }
+      data.varietyProfiles = mergedProfiles as Prisma.InputJsonValue;
+    }
   }
 
   const vineyard = await prisma.vineyard.update({

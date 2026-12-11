@@ -1,10 +1,14 @@
 import {
   API_PREFIX,
+  type ActiveSeasonSchedulePreview,
   type Activity,
   type ActivityScope,
   type ActivitySource,
   type ActivityType,
+  type ApplyScheduleInput,
+  type ApplyScheduleResult,
   type AuthSession,
+  type CalendarStage,
   type CloseSeasonPreview,
   type CloseSeasonResult,
   type CurrentSeasonState,
@@ -16,8 +20,13 @@ import {
   type Row,
   type ScheduledTask,
   type SeasonDto,
+  type TaskAdjustment,
+  type TaskScheduleMeta,
   type TaskStatus,
+  type UndoAdjustmentItem,
+  type UndoAdjustmentsResult,
   type VarietyHarvestTags,
+  type VarietyProfiles,
   type RowLayout,
   type HealthThresholds,
   type Vineyard,
@@ -264,6 +273,7 @@ export type VineyardWritePayload = {
   healthThresholds?: HealthThresholds;
   varietyCatalog?: string[];
   varietyHarvestTags?: VarietyHarvestTags;
+  varietyProfiles?: VarietyProfiles;
 };
 
 export async function createVineyard(
@@ -294,6 +304,45 @@ export async function seedVineyardCalendar(vineyardId: string): Promise<{
   const body = await apiJson<{
     data: { created: number; skipped: number };
   }>(`/vineyards/${vineyardId}/schedule/seed`, { method: "POST" });
+  return body.data;
+}
+
+export async function getActiveSchedulePreview(
+  vineyardId: string,
+  signal?: AbortSignal,
+): Promise<ActiveSeasonSchedulePreview> {
+  const body = await apiJson<{ data: ActiveSeasonSchedulePreview }>(
+    `/vineyards/${vineyardId}/schedule/preview`,
+    { signal },
+  );
+  return body.data;
+}
+
+export async function applyActiveSchedule(
+  vineyardId: string,
+  payload: ApplyScheduleInput,
+): Promise<ApplyScheduleResult> {
+  const body = await apiJson<{ data: ApplyScheduleResult }>(
+    `/vineyards/${vineyardId}/schedule/apply`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+  return body.data;
+}
+
+export async function undoScheduleAdjustments(
+  vineyardId: string,
+  adjustments: UndoAdjustmentItem[],
+): Promise<UndoAdjustmentsResult> {
+  const body = await apiJson<{ data: UndoAdjustmentsResult }>(
+    `/vineyards/${vineyardId}/schedule/undo-adjustments`,
+    {
+      method: "POST",
+      body: JSON.stringify({ adjustments }),
+    },
+  );
   return body.data;
 }
 
@@ -485,6 +534,17 @@ export type TaskWritePayload = {
   dueAt: string;
   status: TaskStatus;
   relatedActivityType?: ScheduledTask["relatedActivityType"];
+  stage?: CalendarStage | null;
+  variety?: string | null;
+};
+
+export type TaskUpdatePayload = Partial<TaskWritePayload> & {
+  dateLocked?: boolean;
+};
+
+export type TaskUpdateResult = {
+  task: ScheduledTask;
+  adjustedTasks: TaskAdjustment[];
 };
 
 export async function listTasks(
@@ -517,19 +577,31 @@ export async function createTask(
   return body.data;
 }
 
+export async function updateTaskWithAdjustments(
+  vineyardId: string,
+  taskId: string,
+  payload: TaskUpdatePayload,
+): Promise<TaskUpdateResult> {
+  const body = await apiJson<{
+    data: ScheduledTask;
+    adjustedTasks?: TaskAdjustment[];
+  }>(`/vineyards/${vineyardId}/tasks/${taskId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+  return {
+    task: body.data,
+    adjustedTasks: body.adjustedTasks ?? [],
+  };
+}
+
 export async function updateTask(
   vineyardId: string,
   taskId: string,
-  payload: Partial<TaskWritePayload>,
+  payload: TaskUpdatePayload,
 ): Promise<ScheduledTask> {
-  const body = await apiJson<{ data: ScheduledTask }>(
-    `/vineyards/${vineyardId}/tasks/${taskId}`,
-    {
-      method: "PATCH",
-      body: JSON.stringify(payload),
-    },
-  );
-  return body.data;
+  const result = await updateTaskWithAdjustments(vineyardId, taskId, payload);
+  return result.task;
 }
 
 export async function deleteTask(
@@ -622,6 +694,13 @@ export type ActivityWritePayload = {
   performedAt?: string;
   details?: Record<string, unknown>;
   source?: ActivitySource;
+  completeTaskId?: string | null;
+};
+
+export type ActivityCreateResult = {
+  activity: Activity;
+  completedTask: ScheduledTask | null;
+  adjustedTasks: TaskAdjustment[];
 };
 
 export type ActivityUpdatePayload = {
@@ -657,18 +736,31 @@ export async function listActivities(
   return body.data;
 }
 
+export async function createActivityWithMeta(
+  vineyardId: string,
+  payload: ActivityWritePayload,
+): Promise<ActivityCreateResult> {
+  const body = await apiJson<{
+    data: Activity;
+    completedTask?: ScheduledTask;
+    adjustedTasks?: TaskAdjustment[];
+  }>(`/vineyards/${vineyardId}/activities`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return {
+    activity: body.data,
+    completedTask: body.completedTask ?? null,
+    adjustedTasks: body.adjustedTasks ?? [],
+  };
+}
+
 export async function createActivity(
   vineyardId: string,
   payload: ActivityWritePayload,
 ): Promise<Activity> {
-  const body = await apiJson<{ data: Activity }>(
-    `/vineyards/${vineyardId}/activities`,
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
-  return body.data;
+  const result = await createActivityWithMeta(vineyardId, payload);
+  return result.activity;
 }
 
 export async function updateActivity(
@@ -818,8 +910,12 @@ export type CreateNewSeasonPayload = {
     title?: string;
     body?: string;
     relatedActivityType?: ActivityType | null;
+    stage?: CalendarStage | null;
+    variety?: string | null;
+    scheduleMeta?: TaskScheduleMeta | null;
   }>;
   varietyHarvestTags?: VarietyHarvestTags;
+  varietyProfiles?: VarietyProfiles;
 };
 
 export async function createNewSeason(

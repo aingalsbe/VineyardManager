@@ -60,6 +60,9 @@ vineyardSeasonsRouter.post(
       ...(body.varietyHarvestTags
         ? { varietyHarvestTags: body.varietyHarvestTags }
         : {}),
+      ...(body.varietyProfiles
+        ? { varietyProfiles: body.varietyProfiles }
+        : {}),
       actorId: actor.id,
     });
     res.status(201).json({ data });

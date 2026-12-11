@@ -1,15 +1,18 @@
 import { Prisma } from "@prisma/client";
 import {
+  OPEN_TASK_STATUSES,
   createHarvestSchema,
   listPaginationQuerySchema,
   updateHarvestSchema,
+  type TaskAdjustment,
 } from "@vineyard/shared";
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { prisma } from "../../db/prisma.js";
-import { serializeHarvest } from "../../lib/serialize.js";
+import { serializeHarvest, serializeTask } from "../../lib/serialize.js";
 import { HttpError } from "../../middleware/error-handler.js";
 import { requireOperate } from "../auth/auth.middleware.js";
+import { applyCompletionAdjustmentsTx } from "../schedule/schedule.service.js";
 import { withSeasonWrite } from "../seasons/season-routing.js";
 import {
   assertSeasonWritable,
@@ -41,7 +44,12 @@ function parseHarvestedAt(value: string): Date {
 async function requireRow(rowId: string) {
   const row = await prisma.row.findFirst({
     where: { id: rowId, deletedAt: null },
-    select: { id: true, vineyardId: true },
+    select: {
+      id: true,
+      vineyardId: true,
+      variety: true,
+      vineyard: { select: { timezone: true } },
+    },
   });
   if (!row) {
     throw new HttpError(400, "VALIDATION_ERROR", "Row not found");
@@ -94,24 +102,112 @@ harvestsRouter.get("/:id", async (req: Request<{ id: string }>, res) => {
 harvestsRouter.post("/", requireOperate, async (req, res) => {
   const body = createHarvestSchema.parse(req.body);
   const row = await requireRow(body.rowId);
+  const harvestedAt = parseHarvestedAt(body.harvestedAt);
+  const timeZone = row.vineyard.timezone || "America/Chicago";
 
-  const harvest = await withSeasonWrite(row.vineyardId, (tx, seasonId) =>
-    tx.harvest.create({
+  const result = await withSeasonWrite(row.vineyardId, async (tx, seasonId) => {
+    const harvest = await tx.harvest.create({
       data: {
         rowId: row.id,
         vineyardId: row.vineyardId,
         seasonId,
-        harvestedAt: parseHarvestedAt(body.harvestedAt),
+        harvestedAt,
         yieldAmount: new Prisma.Decimal(body.yieldAmount),
         yieldUnit: body.yieldUnit,
         notes: body.notes ?? null,
         crew: body.crew ?? null,
       },
       include: harvestWithRow,
-    }),
-  );
+    });
 
-  res.status(201).json({ data: serializeHarvest(harvest) });
+    let updatedTask = null;
+    let adjustedTasks: TaskAdjustment[] = [];
+
+    const openHarvestTasks = await tx.task.findMany({
+      where: {
+        vineyardId: row.vineyardId,
+        seasonId,
+        deletedAt: null,
+        status: { in: [...OPEN_TASK_STATUSES] },
+        relatedActivityType: "harvest",
+      },
+    });
+
+    const rowVarietyLower = row.variety.trim().toLowerCase();
+    const varietyTask =
+      openHarvestTasks.find(
+        (t) =>
+          t.variety && t.variety.trim().toLowerCase() === rowVarietyLower,
+      ) ??
+      openHarvestTasks.find(
+        (t) =>
+          t.templateKey === "harvest_window" ||
+          (t.templateKey?.startsWith("harvest_") &&
+            t.title.toLowerCase().includes(rowVarietyLower)),
+      );
+
+    if (varietyTask) {
+      const isVineyardWideWindow = varietyTask.templateKey === "harvest_window";
+      const targetRows = await tx.row.findMany({
+        where: {
+          vineyardId: row.vineyardId,
+          deletedAt: null,
+          status: "active",
+          ...(isVineyardWideWindow
+            ? {}
+            : { variety: { equals: row.variety, mode: "insensitive" } }),
+        },
+        select: { id: true },
+      });
+      const harvestedRowRecords = await tx.harvest.findMany({
+        where: {
+          vineyardId: row.vineyardId,
+          seasonId,
+          deletedAt: null,
+          rowId: { in: targetRows.map((r) => r.id) },
+        },
+        select: { rowId: true },
+        distinct: ["rowId"],
+      });
+      const allPicked =
+        targetRows.length > 0 && harvestedRowRecords.length >= targetRows.length;
+
+      if (allPicked) {
+        updatedTask = await tx.task.update({
+          where: { id: varietyTask.id },
+          data: { status: "acknowledged" },
+          include: harvestWithRow,
+        });
+        adjustedTasks = await applyCompletionAdjustmentsTx(tx, {
+          vineyardId: row.vineyardId,
+          seasonId,
+          completedTask: {
+            id: updatedTask.id,
+            templateKey: updatedTask.templateKey,
+            title: updatedTask.title,
+          },
+          completedAt: harvestedAt,
+          timeZone,
+        });
+      } else if (varietyTask.status === "pending") {
+        updatedTask = await tx.task.update({
+          where: { id: varietyTask.id },
+          data: { status: "sent" },
+          include: harvestWithRow,
+        });
+      }
+    }
+
+    return { harvest, updatedTask, adjustedTasks };
+  });
+
+  res.status(201).json({
+    data: serializeHarvest(result.harvest),
+    ...(result.updatedTask
+      ? { updatedTask: serializeTask(result.updatedTask) }
+      : {}),
+    adjustedTasks: result.adjustedTasks,
+  });
 });
 
 harvestsRouter.patch("/:id", requireOperate, async (req: Request<{ id: string }>, res) => {

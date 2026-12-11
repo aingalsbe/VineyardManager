@@ -80,7 +80,7 @@ Shipped:
 
 ## Varieties
 
-Names are `varietyCatalog` and confirmed harvest bands are `varietyHarvestTags` on the vineyard (PATCH above). Row.variety stays a string.
+Names are `varietyCatalog`, confirmed harvest bands are `varietyHarvestTags`, and confirmed phenology profiles (bud break timing, harvest window, traits `tight_clusters | high_vigor | cold_tender`) are `varietyProfiles` on the vineyard (`PATCH /vineyards/{id}`). `Row.variety` stays a string.
 
 Out of this slice (no Variety table):
 
@@ -119,7 +119,7 @@ First-class harvest records (not Activities). `vineyardId` is copied from the ro
 | --- | --- | --- |
 | GET | `/harvests` | List (`?rowId=`, `?vineyardId=`, `?seasonId=current\|all\|<uuid>`, `?deleted=only`) |
 | GET | `/harvests/{id}` | Detail |
-| POST | `/harvests` | Create (`rowId`, date, yield, unit, notes, crew); routed to active or planned season |
+| POST | `/harvests` | Create (`rowId`, date, yield, unit, notes, crew); routed to active or planned season. Automatically progresses the matching variety harvest task to `sent` (in progress) or `acknowledged` (complete) when all active rows of that variety are harvested, returning `{ data: harvest, updatedTask?, adjustedTasks }`. |
 | PATCH | `/harvests/{id}` | Update fields (`409 SEASON_LOCKED` if closed season) |
 | DELETE | `/harvests/{id}` | Soft-delete (`409 SEASON_LOCKED` if closed season) |
 | POST | `/harvests/{id}/restore` | Operate. Restore soft-deleted harvest (`409 SEASON_LOCKED` if closed season) |
@@ -131,7 +131,7 @@ Work log (not Harvests). Scope for this slice is **vineyard** or **row** only.
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/vineyards/{vid}/activities` | List (`?rowId=`, `?activityType=`, `?scopeType=`, `?seasonId=current\|all\|<uuid>`, `?deleted=only`), newest first |
-| POST | `/vineyards/{vid}/activities` | Create (`scopeType`, `scopeId`, `activityType`, `performedAt?`, `details`). `performedBy` is the signed-in user; routed to active or planned season |
+| POST | `/vineyards/{vid}/activities` | Create (`scopeType`, `scopeId`, `activityType`, `performedAt?`, `details`, optional `completeTaskId?`). `performedBy` is the signed-in user; routed to active or planned season. When `completeTaskId` references an open task in the active season, marks it `acknowledged`, slides downstream unlocked tasks, and returns `{ data: activity, completedTask?, adjustedTasks }`. |
 | GET | `/activities/{id}` | Detail |
 | PATCH | `/activities/{id}` | Operate. Edit `activityType`, `performedAt`, `scopeType` (`vineyard\|row`), `scopeId`, `details` (`source` and `performedBy` immutable; `409 SEASON_LOCKED` if closed season) |
 | DELETE | `/activities/{id}` | Soft-delete (`409 SEASON_LOCKED` if closed season) |
@@ -167,9 +167,9 @@ Out of this slice:
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/vineyards/{vid}/tasks` | List tasks (`?rowId=`, `?status=`, `?seasonId=current\|all\|<uuid>`, `?deleted=only`) |
-| POST | `/vineyards/{vid}/tasks` | Create task (optional `rowId`); routed to active or planned season |
-| PATCH | `/vineyards/{vid}/tasks/{id}` | Edit fields or change status (`409 SEASON_LOCKED` if closed season) |
+| GET | `/vineyards/{vid}/tasks` | List tasks (`?rowId=`, `?status=`, `?seasonId=current\|all\|<uuid>`, `?deleted=only`). Includes optional `stage`, `variety`, and `scheduleMeta` (`anchorType`, `dependsOnTemplateKey`, `offsetDays`, `cadenceDays`, `dateLocked`, `originalDueAt`, `lastAdjustedAt`, `lastAdjustedReason`, `sourceRule`). |
+| POST | `/vineyards/{vid}/tasks` | Create task (optional `rowId`, `stage`, `variety`); routed to active or planned season |
+| PATCH | `/vineyards/{vid}/tasks/{id}` | Edit fields, toggle `dateLocked`, or change status (`409 SEASON_LOCKED` if closed season). Editing `dueAt` automatically pins `scheduleMeta.dateLocked = true` unless `dateLocked: false` is sent. Transitioning to `status: "acknowledged"` automatically slides downstream unlocked cadence/dependent tasks and returns `{ data: task, adjustedTasks }`. |
 | DELETE | `/vineyards/{vid}/tasks/{id}` | Soft-delete (operate). `200 { data: task }`; `404 NOT_FOUND`; `409 SEASON_LOCKED` if closed season; viewer `403`. Task `row` ref includes `deletedAt` (removed rows) |
 | POST | `/vineyards/{vid}/tasks/{id}/restore` | Operate. Restore soft-deleted task (`409 SEASON_LOCKED` if closed season) |
 
@@ -179,7 +179,10 @@ Shipped:
 
 | Method | Path | Description |
 | --- | --- | --- |
-| POST | `/vineyards/{vid}/schedule/seed` | Power user only. Adds missing annual calendar tasks to the active season (deduped inside the transaction by `(seasonId, templateKey)`, by task-key family so fixed `strip_weed_pass` / `pest_scouting` / `harvest_window` match the location calendar's `strip_weed_pass_N` / `pest_scouting_N` / `harvest_<variety>`, and never re-adds keys in `Season.declinedTemplateKeys`; dates in `Vineyard.timezone` for `season.year`). Refuses while dormant with `409 VINEYARD_DORMANT`. `{ created, skipped, tasks }` |
+| GET | `/vineyards/{vid}/schedule/preview` | Power user only. Builds an adaptive climate + variety phenology schedule preview for the active season (using 10-year Open-Meteo history or fixed fallback, plus confirmed `varietyProfiles`). Marks tasks already on the active season with `alreadyExists: true`. Refuses while dormant with `409 VINEYARD_DORMANT`. |
+| POST | `/vineyards/{vid}/schedule/apply` | Power user only. Saves optional `varietyProfiles`/`varietyHarvestTags`, records unchecked keys in `Season.declinedTemplateKeys`, and creates checked non-existing tasks with `stage`, `variety`, and `scheduleMeta`. Refuses while dormant with `409 VINEYARD_DORMANT`. `{ seasonId, year, createdTaskCount, skippedExistingCount }` |
+| POST | `/vineyards/{vid}/schedule/undo-adjustments` | Operate (manager+). Reverts a batch of `{ taskId, previousDueAt }` auto-adjustments from a recent task completion (`409 SEASON_LOCKED` if closed season). `{ revertedCount, revertedTaskIds }` |
+| POST | `/vineyards/{vid}/schedule/seed` | Power user only. Adds missing fixed annual calendar tasks to the active season (deduped inside the transaction by `(seasonId, templateKey)`, by task-key family, and never re-adds keys in `Season.declinedTemplateKeys`). Refuses while dormant with `409 VINEYARD_DORMANT`. `{ created, skipped, tasks }` |
 
 Out of this slice:
 
@@ -187,7 +190,6 @@ Out of this slice:
 | --- | --- | --- |
 | GET | `/notifications` | Pending + recent |
 | PATCH | `/notifications/{id}` | Acknowledge / dismiss |
-| GET | `/vineyards/{vid}/schedule` | Upcoming calculated tasks |
 
 ## Weather
 
