@@ -12,6 +12,7 @@ import {
   varietyProfilesSchema,
 } from "./schemas.js";
 import type { SeasonClimatePace } from "./climate-pace.js";
+import type { ObservedMilestone } from "./milestones.js";
 import type { ActivityType, HealthColor, HealthReason } from "./types.js";
 import type {
   VarietyProfile,
@@ -200,6 +201,7 @@ export interface SeasonSnapshot {
     dateStart: string | null;
     dateEnd: string | null;
   };
+  milestones?: ObservedMilestone[];
 }
 
 export interface SeasonSummaryPoint {
@@ -266,6 +268,7 @@ export interface SeasonSummary {
     heavyRainDays: number;
     drySpells: number;
   };
+  milestones?: ObservedMilestone[];
   positives: SeasonSummaryPoint[];
   negatives: SeasonSummaryPoint[];
 }
@@ -284,6 +287,7 @@ export interface SeasonDto {
   reopenableUntil: string | null;
   hasSummary: boolean;
   climatePace?: SeasonClimatePace | null;
+  milestones?: ObservedMilestone[];
   summary?: SeasonSummary | null;
   summaryHistory?: SeasonSummary[];
   createdAt: string;

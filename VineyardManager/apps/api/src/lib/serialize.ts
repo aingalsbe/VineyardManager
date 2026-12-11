@@ -2,6 +2,7 @@ import type { Activity, Harvest, Row, Season, Task, User, Vineyard } from "@pris
 import {
   calendarStageSchema,
   computeReopenableUntil,
+  observedMilestoneSchema,
   rowLayoutSchema,
   seasonClimatePaceSchema,
   taskScheduleMetaSchema,
@@ -12,6 +13,7 @@ import {
   type ActivitySource,
   type CalendarStage,
   type Harvest as HarvestDto,
+  type ObservedMilestone,
   type PublicUser,
   type Row as RowDto,
   type RowLayout,
@@ -248,6 +250,20 @@ function parseClimatePace(value: unknown): SeasonClimatePace | null {
   return parsed.success ? parsed.data : null;
 }
 
+export function parseSeasonMilestones(value: unknown): ObservedMilestone[] {
+  if (!Array.isArray(value)) return [];
+  const items: ObservedMilestone[] = [];
+  for (const entry of value) {
+    const parsed = observedMilestoneSchema.safeParse(entry);
+    if (parsed.success) items.push(parsed.data);
+  }
+  return items.sort(
+    (a, b) =>
+      a.observedDate.localeCompare(b.observedDate) ||
+      a.milestone.localeCompare(b.milestone),
+  );
+}
+
 export function serializeSeason(
   record: Season,
   options: { includeSummary?: boolean } = {},
@@ -270,6 +286,7 @@ export function serializeSeason(
       record.status === "closed" ? computeReopenableUntil(record.closedAt) : null,
     hasSummary,
     climatePace: parseClimatePace(record.climatePace),
+    milestones: parseSeasonMilestones(record.milestones),
     ...(options.includeSummary
       ? {
           summary: summary ?? summaryHistory[summaryHistory.length - 1] ?? null,

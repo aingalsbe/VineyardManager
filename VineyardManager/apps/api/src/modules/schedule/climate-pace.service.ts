@@ -16,6 +16,7 @@ import {
 } from "@vineyard/shared";
 import { prisma } from "../../db/prisma.js";
 import {
+  parseSeasonMilestones,
   parseTaskScheduleMeta,
   parseVarietyProfiles,
 } from "../../lib/serialize.js";
@@ -226,6 +227,29 @@ export async function evaluateVineyardSchedulePace(
       advisories: [],
       deadbandDays,
     };
+  }
+
+  // Field truth beats estimates: apply observed whole-vineyard milestones onto projectedMilestones
+  if (activeSeason) {
+    const observed = parseSeasonMilestones(activeSeason.milestones);
+    const vineyardBud = observed.find(
+      (m) => m.milestone === "bud_break" && !m.variety,
+    );
+    const vineyardBloom = observed.find(
+      (m) => m.milestone === "bloom" && !m.variety,
+    );
+    const vineyardVeraison = observed.find(
+      (m) => m.milestone === "veraison" && !m.variety,
+    );
+    if (vineyardBud) {
+      climatePace.projectedMilestones.budBreak = vineyardBud.observedDate;
+    }
+    if (vineyardBloom) {
+      climatePace.projectedMilestones.bloom = vineyardBloom.observedDate;
+    }
+    if (vineyardVeraison) {
+      climatePace.projectedMilestones.veraison = vineyardVeraison.observedDate;
+    }
   }
 
   // Persist latest climatePace snapshot onto the active season record (best-effort)

@@ -189,6 +189,9 @@ export function buildSeasonSummaryFromSnapshot(
       heavyRainDays: snapshot.weather.heavyRainDays,
       drySpells: snapshot.weather.drySpells,
     },
+    ...(snapshot.milestones && snapshot.milestones.length > 0
+      ? { milestones: snapshot.milestones }
+      : {}),
     positives,
     negatives,
   };

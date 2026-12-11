@@ -15,14 +15,20 @@ import {
   type CloseSeasonResult,
   type CurrentSeasonState,
   type Harvest,
+  type MilestonePreviewResult,
   type NewSeasonPreview,
   type NewSeasonResult,
+  type ObservedMilestone,
+  type PreviewMilestoneInput,
   type PublicUser,
+  type RecordMilestoneInput,
+  type RecordMilestoneResult,
   type ReopenSeasonResult,
   type Row,
   type SchedulePaceReport,
   type ScheduledTask,
   type SeasonDto,
+  type SeasonMilestonesResponse,
   type TaskAdjustment,
   type TaskScheduleMeta,
   type TaskStatus,
@@ -356,6 +362,60 @@ export async function applyScheduleShifts(
       method: "POST",
       body: JSON.stringify({ shifts }),
     },
+  );
+  return body.data;
+}
+
+export async function getSeasonMilestones(
+  vineyardId: string,
+  signal?: AbortSignal,
+): Promise<SeasonMilestonesResponse> {
+  const body = await apiJson<{ data: SeasonMilestonesResponse }>(
+    `/vineyards/${vineyardId}/schedule/milestones`,
+    { signal },
+  );
+  return body.data;
+}
+
+export async function previewMilestone(
+  vineyardId: string,
+  payload: PreviewMilestoneInput,
+  signal?: AbortSignal,
+): Promise<MilestonePreviewResult> {
+  const body = await apiJson<{ data: MilestonePreviewResult }>(
+    `/vineyards/${vineyardId}/schedule/milestones/preview`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+      signal,
+    },
+  );
+  return body.data;
+}
+
+export async function recordMilestone(
+  vineyardId: string,
+  payload: RecordMilestoneInput,
+): Promise<RecordMilestoneResult> {
+  const body = await apiJson<{ data: RecordMilestoneResult }>(
+    `/vineyards/${vineyardId}/schedule/milestones`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+  return body.data;
+}
+
+export async function deleteMilestone(
+  vineyardId: string,
+  milestoneId: string,
+): Promise<{ seasonId: string; milestones: ObservedMilestone[] }> {
+  const body = await apiJson<{
+    data: { seasonId: string; milestones: ObservedMilestone[] };
+  }>(
+    `/vineyards/${vineyardId}/schedule/milestones/${encodeURIComponent(milestoneId)}`,
+    { method: "DELETE" },
   );
   return body.data;
 }

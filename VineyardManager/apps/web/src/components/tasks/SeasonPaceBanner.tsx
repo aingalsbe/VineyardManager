@@ -1,21 +1,30 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  PHENOLOGY_MILESTONE_SHORT_LABELS,
   WEATHER_SHIFT_CATEGORY_LABELS,
   formatShortMonthDay,
   isoDateInZone,
+  type ObservedMilestone,
+  type PhenologyMilestone,
+  type RecordMilestoneResult,
   type SchedulePaceReport,
+  type SeasonMilestonesResponse,
   type SuggestedScheduleShift,
   type TaskAdjustment,
   type WeatherPaceAdvisory,
 } from "@vineyard/shared";
 import {
   AlertTriangle,
+  CalendarCheck2,
   CalendarClock,
+  CheckCircle2,
   CloudSun,
   Plus,
   RefreshCw,
   ThermometerSun,
+  X,
 } from "lucide-react";
+import { MilestoneLogDialog } from "@/components/tasks/MilestoneLogDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -23,7 +32,9 @@ import {
   ApiError,
   applyScheduleShifts,
   createTask,
+  deleteMilestone,
   getSchedulePace,
+  getSeasonMilestones,
 } from "@/lib/api";
 import { formatShortDate } from "@/lib/format";
 
@@ -37,7 +48,10 @@ function paceBadgeStyle(status: "ahead" | "on_pace" | "behind"): string {
   return "border-emerald-700/30 bg-emerald-50 text-emerald-900";
 }
 
-function paceBadgeText(paceDays: number, status: "ahead" | "on_pace" | "behind"): string {
+function paceBadgeText(
+  paceDays: number,
+  status: "ahead" | "on_pace" | "behind",
+): string {
   if (status === "ahead") return `${paceDays}d ahead`;
   if (status === "behind") return `${Math.abs(paceDays)}d behind`;
   return "On pace";
@@ -52,27 +66,40 @@ function formatGdd(value: number): string {
 export function SeasonPaceBanner({
   vineyardId,
   timeZone,
+  varieties = [],
   canOperate,
   refreshKey = 0,
   onShiftsApplied,
   onAdvisoryTaskCreated,
+  onMilestoneRecorded,
 }: {
   vineyardId: string;
   timeZone: string;
+  varieties?: string[];
   canOperate: boolean;
   /** Increment to trigger a background re-check after task edits/completions. */
   refreshKey?: number;
   onShiftsApplied: (adjustments: TaskAdjustment[]) => Promise<void> | void;
   onAdvisoryTaskCreated: (title: string) => Promise<void> | void;
+  onMilestoneRecorded?: (result: RecordMilestoneResult) => Promise<void> | void;
 }) {
   const [report, setReport] = useState<SchedulePaceReport | null>(null);
+  const [milestonesData, setMilestonesData] =
+    useState<SeasonMilestonesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [applying, setApplying] = useState(false);
   const [addingAdvisoryId, setAddingAdvisoryId] = useState<string | null>(null);
+  const [removingMilestoneId, setRemovingMilestoneId] = useState<string | null>(
+    null,
+  );
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const [milestoneDialogOpen, setMilestoneDialogOpen] = useState(false);
+  const [milestoneInitialKind, setMilestoneInitialKind] =
+    useState<PhenologyMilestone>("bud_break");
 
   const loadPace = useCallback(
     async (opts: { silent?: boolean; signal?: AbortSignal } = {}) => {
@@ -80,10 +107,14 @@ export function SeasonPaceBanner({
       else setLoading(true);
       setError(null);
       try {
-        const data = await getSchedulePace(vineyardId, opts.signal);
+        const [paceRes, msRes] = await Promise.all([
+          getSchedulePace(vineyardId, opts.signal),
+          getSeasonMilestones(vineyardId, opts.signal).catch(() => null),
+        ]);
         if (opts.signal?.aborted) return;
-        setReport(data);
-        setSelectedIds(new Set(data.suggestedShifts.map((s) => s.id)));
+        setReport(paceRes);
+        setMilestonesData(msRes);
+        setSelectedIds(new Set(paceRes.suggestedShifts.map((s) => s.id)));
       } catch (err) {
         if (opts.signal?.aborted) return;
         setError(
@@ -163,13 +194,36 @@ export function SeasonPaceBanner({
       await loadPace({ silent: true });
     } catch (err) {
       setActionError(
-        err instanceof ApiError
-          ? err.message
-          : "Could not add weather task.",
+        err instanceof ApiError ? err.message : "Could not add weather task.",
       );
     } finally {
       setAddingAdvisoryId(null);
     }
+  };
+
+  const handleRemoveMilestone = async (entry: ObservedMilestone) => {
+    setRemovingMilestoneId(entry.id);
+    setActionError(null);
+    try {
+      const updated = await deleteMilestone(vineyardId, entry.id);
+      setMilestonesData((prev) =>
+        prev ? { ...prev, milestones: updated.milestones } : prev,
+      );
+      await loadPace({ silent: true });
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError
+          ? err.message
+          : "Could not remove observed milestone.",
+      );
+    } finally {
+      setRemovingMilestoneId(null);
+    }
+  };
+
+  const openRecordMilestone = (kind: PhenologyMilestone = "bud_break") => {
+    setMilestoneInitialKind(kind);
+    setMilestoneDialogOpen(true);
   };
 
   if (loading && !report) {
@@ -199,16 +253,123 @@ export function SeasonPaceBanner({
     );
   }
 
+  const observed = milestonesData?.milestones ?? [];
+  const prevYear = milestonesData?.previousYear ?? null;
+  const prevObserved = milestonesData?.previousYearMilestones ?? [];
+
   if (!report || !report.available || !report.climatePace) {
-    return null;
+    if (!canOperate && observed.length === 0) return null;
+    const yearLabel = milestonesData?.year ?? report?.year ?? new Date().getFullYear();
+    return (
+      <Card className="mb-5 space-y-3 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+              <CalendarCheck2 className="size-3.5" />
+              {yearLabel} Field Milestones
+            </span>
+            <p className="mt-0.5 text-sm text-muted">
+              Record observed bud break, bloom, veraison, or dormancy dates to anchor your schedule.
+            </p>
+          </div>
+          {canOperate ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="smTouch"
+              onClick={() => openRecordMilestone("bud_break")}
+            >
+              <CalendarCheck2 className="mr-1.5 size-3.5 text-primary" />
+              Record milestone
+            </Button>
+          ) : null}
+        </div>
+        {observed.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {observed.map((entry) => (
+              <span
+                key={entry.id}
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-700/25 bg-emerald-50/80 px-2.5 py-1 text-xs font-medium text-emerald-950"
+              >
+                <CheckCircle2 className="size-3 text-emerald-700" />
+                <span>
+                  {entry.variety ? `${entry.variety} · ` : ""}
+                  {PHENOLOGY_MILESTONE_SHORT_LABELS[entry.milestone]} ·{" "}
+                  {formatShortDate(entry.observedDate)}
+                </span>
+                {canOperate ? (
+                  <button
+                    type="button"
+                    aria-label={`Remove ${entry.variety ?? "vineyard"} ${PHENOLOGY_MILESTONE_SHORT_LABELS[entry.milestone]} observation`}
+                    disabled={removingMilestoneId === entry.id}
+                    onClick={() => void handleRemoveMilestone(entry)}
+                    className="ml-0.5 rounded-full p-0.5 text-emerald-800/70 hover:bg-emerald-200/60 hover:text-emerald-950 disabled:opacity-50"
+                    title="Remove observation"
+                  >
+                    <X className="size-3" />
+                  </button>
+                ) : null}
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {actionError ? (
+          <p className="text-sm font-medium text-health-red" role="alert">
+            {actionError}
+          </p>
+        ) : null}
+        <MilestoneLogDialog
+          open={milestoneDialogOpen}
+          vineyardId={vineyardId}
+          timeZone={timeZone}
+          varieties={varieties}
+          initialMilestone={milestoneInitialKind}
+          onClose={() => setMilestoneDialogOpen(false)}
+          onSaved={async (result) => {
+            setMilestonesData((prev) =>
+              prev
+                ? { ...prev, milestones: result.milestones }
+                : {
+                    seasonId: result.seasonId,
+                    year: result.year,
+                    milestones: result.milestones,
+                    previousYear: null,
+                    previousYearMilestones: [],
+                  },
+            );
+            if (onMilestoneRecorded) await onMilestoneRecorded(result);
+            await loadPace({ silent: true });
+          }}
+        />
+      </Card>
+    );
   }
 
   const pace = report.climatePace;
+
+  const findVineyardObserved = (kind: PhenologyMilestone) =>
+    observed.find((m) => m.milestone === kind && !m.variety) ??
+    observed.find((m) => m.milestone === kind) ??
+    null;
+  const findPrevYearObserved = (kind: PhenologyMilestone) =>
+    prevObserved.find((m) => m.milestone === kind && !m.variety) ??
+    prevObserved.find((m) => m.milestone === kind) ??
+    null;
+
+  const obsBud = findVineyardObserved("bud_break");
+  const obsBloom = findVineyardObserved("bloom");
+  const obsVeraison = findVineyardObserved("veraison");
+  const obsHarvest = findVineyardObserved("first_harvest");
+
+  const prevBud = findPrevYearObserved("bud_break");
+  const prevBloom = findPrevYearObserved("bloom");
+  const prevVeraison = findPrevYearObserved("veraison");
+  const prevHarvest = findPrevYearObserved("first_harvest");
+
   const selectedShifts = report.suggestedShifts.filter((s) =>
     selectedIds.has(s.id),
   );
-  const aprWindowActive =
-    Number(pace.asOfDate.slice(5, 7)) >= 4;
+  const aprWindowActive = Number(pace.asOfDate.slice(5, 7)) >= 4;
   const ytdGdd = aprWindowActive ? pace.gddYtdApr1 : pace.gddYtdJan1;
   const normalGdd = aprWindowActive ? pace.normalGddApr1 : pace.normalGddJan1;
   const gddWindowLabel = aprWindowActive ? "since Apr 1" : "since Jan 1";
@@ -241,39 +402,140 @@ export function SeasonPaceBanner({
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="smTouch"
-          disabled={refreshing || applying}
-          onClick={() => void loadPace({ silent: true })}
-          className="shrink-0 self-start"
-        >
-          <RefreshCw
-            className={`mr-1.5 size-3.5 ${refreshing ? "animate-spin" : ""}`}
-          />
-          {refreshing ? "Checking…" : "Refresh pace"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          {canOperate ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="smTouch"
+              disabled={applying}
+              onClick={() => openRecordMilestone("bud_break")}
+            >
+              <CalendarCheck2 className="mr-1.5 size-3.5 text-primary" />
+              Record milestone
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="smTouch"
+            disabled={refreshing || applying}
+            onClick={() => void loadPace({ silent: true })}
+          >
+            <RefreshCw
+              className={`mr-1.5 size-3.5 ${refreshing ? "animate-spin" : ""}`}
+            />
+            {refreshing ? "Checking…" : "Refresh pace"}
+          </Button>
+        </div>
       </div>
 
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <ProjectedPill
-          label="Est. bud break"
-          value={formatShortDate(pace.projectedMilestones.budBreak)}
+        <MilestoneStatusPill
+          label={obsBud ? "Bud break" : "Est. bud break"}
+          value={formatShortDate(
+            obsBud ? obsBud.observedDate : pace.projectedMilestones.budBreak,
+          )}
+          observed={Boolean(obsBud)}
+          sublabel={
+            obsBud?.variety
+              ? obsBud.variety
+              : prevBud && prevYear
+                ? `${prevYear}: ${formatShortDate(prevBud.observedDate)}`
+                : undefined
+          }
+          onRecord={
+            canOperate ? () => openRecordMilestone("bud_break") : undefined
+          }
         />
-        <ProjectedPill
-          label="Est. bloom"
-          value={formatShortDate(pace.projectedMilestones.bloom)}
+        <MilestoneStatusPill
+          label={obsBloom ? "Bloom" : "Est. bloom"}
+          value={formatShortDate(
+            obsBloom ? obsBloom.observedDate : pace.projectedMilestones.bloom,
+          )}
+          observed={Boolean(obsBloom)}
+          sublabel={
+            obsBloom?.variety
+              ? obsBloom.variety
+              : prevBloom && prevYear
+                ? `${prevYear}: ${formatShortDate(prevBloom.observedDate)}`
+                : undefined
+          }
+          onRecord={
+            canOperate ? () => openRecordMilestone("bloom") : undefined
+          }
         />
-        <ProjectedPill
-          label="Est. veraison"
-          value={formatShortDate(pace.projectedMilestones.veraison)}
+        <MilestoneStatusPill
+          label={obsVeraison ? "Veraison" : "Est. veraison"}
+          value={formatShortDate(
+            obsVeraison
+              ? obsVeraison.observedDate
+              : pace.projectedMilestones.veraison,
+          )}
+          observed={Boolean(obsVeraison)}
+          sublabel={
+            obsVeraison?.variety
+              ? obsVeraison.variety
+              : prevVeraison && prevYear
+                ? `${prevYear}: ${formatShortDate(prevVeraison.observedDate)}`
+                : undefined
+          }
+          onRecord={
+            canOperate ? () => openRecordMilestone("veraison") : undefined
+          }
         />
-        <ProjectedPill
-          label="Est. mid harvest"
-          value={formatShortDate(pace.projectedMilestones.harvestMid)}
+        <MilestoneStatusPill
+          label={obsHarvest ? "First harvest" : "Est. mid harvest"}
+          value={formatShortDate(
+            obsHarvest
+              ? obsHarvest.observedDate
+              : pace.projectedMilestones.harvestMid,
+          )}
+          observed={Boolean(obsHarvest)}
+          sublabel={
+            obsHarvest?.variety
+              ? obsHarvest.variety
+              : prevHarvest && prevYear
+                ? `${prevYear}: ${formatShortDate(prevHarvest.observedDate)}`
+                : undefined
+          }
+          onRecord={
+            canOperate ? () => openRecordMilestone("first_harvest") : undefined
+          }
         />
       </dl>
+
+      {observed.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <span className="text-xs font-medium text-muted">
+            Field observations:
+          </span>
+          {observed.map((entry) => (
+            <span
+              key={entry.id}
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-700/25 bg-emerald-50/80 px-2.5 py-1 text-xs font-medium text-emerald-950"
+            >
+              <CheckCircle2 className="size-3 text-emerald-700" />
+              <span>
+                {entry.variety ? `${entry.variety} · ` : ""}
+                {PHENOLOGY_MILESTONE_SHORT_LABELS[entry.milestone]} ·{" "}
+                {formatShortDate(entry.observedDate)}
+              </span>
+              {canOperate ? (
+                <button
+                  type="button"
+                  aria-label={`Remove ${entry.variety ?? "vineyard"} ${PHENOLOGY_MILESTONE_SHORT_LABELS[entry.milestone]} observation`}
+                  disabled={removingMilestoneId === entry.id}
+                  onClick={() => void handleRemoveMilestone(entry)}
+                  className="ml-0.5 rounded-full p-0.5 text-emerald-800/70 hover:bg-emerald-200/60 hover:text-emerald-950 disabled:opacity-50"
+                >
+                  <X className="size-3" />
+                </button>
+              ) : null}
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       {report.suggestedShifts.length > 0 ? (
         <section
@@ -322,7 +584,10 @@ export function SeasonPaceBanner({
       ) : null}
 
       {report.advisories.length > 0 ? (
-        <section aria-label="Prevailing weather advisories" className="space-y-2">
+        <section
+          aria-label="Prevailing weather advisories"
+          className="space-y-2"
+        >
           {report.advisories.map((advisory) => {
             const isUrgent = advisory.severity === "urgent";
             return (
@@ -378,15 +643,76 @@ export function SeasonPaceBanner({
           {actionError}
         </p>
       ) : null}
+
+      <MilestoneLogDialog
+        vineyardId={vineyardId}
+        timeZone={timeZone}
+        varieties={varieties}
+        initialMilestone={milestoneInitialKind}
+        open={milestoneDialogOpen}
+        onClose={() => setMilestoneDialogOpen(false)}
+        onSaved={async (result) => {
+          setMilestonesData((prev) =>
+            prev
+              ? { ...prev, milestones: result.milestones }
+              : {
+                  seasonId: result.seasonId,
+                  year: result.year,
+                  milestones: result.milestones,
+                  previousYear: null,
+                  previousYearMilestones: [],
+                },
+          );
+          if (onMilestoneRecorded) await onMilestoneRecorded(result);
+          await loadPace({ silent: true });
+        }}
+      />
     </Card>
   );
 }
 
-function ProjectedPill({ label, value }: { label: string; value: string }) {
+function MilestoneStatusPill({
+  label,
+  value,
+  observed,
+  sublabel,
+  onRecord,
+}: {
+  label: string;
+  value: string;
+  observed: boolean;
+  sublabel?: string;
+  onRecord?: () => void;
+}) {
   return (
-    <div className="rounded-lg border border-border/80 bg-background/50 px-3 py-2">
-      <dt className="text-[11px] font-medium text-muted">{label}</dt>
+    <div
+      className={
+        observed
+          ? "rounded-lg border border-emerald-700/30 bg-emerald-50/50 px-3 py-2"
+          : "rounded-lg border border-border/80 bg-background/50 px-3 py-2"
+      }
+    >
+      <div className="flex items-center justify-between gap-1">
+        <dt className="text-[11px] font-medium text-muted">{label}</dt>
+        {observed ? (
+          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-800">
+            <CheckCircle2 className="size-3" />
+            Observed
+          </span>
+        ) : onRecord ? (
+          <button
+            type="button"
+            onClick={onRecord}
+            className="text-[10px] font-semibold text-primary hover:underline"
+          >
+            Log
+          </button>
+        ) : null}
+      </div>
       <dd className="mt-0.5 text-sm font-semibold text-foreground">{value}</dd>
+      {sublabel ? (
+        <p className="mt-0.5 truncate text-[11px] text-muted">{sublabel}</p>
+      ) : null}
     </div>
   );
 }
@@ -437,7 +763,9 @@ function ShiftRow({
               {deltaLabel})
             </span>
           </span>
-          <span className="mt-0.5 block text-xs text-muted">{shift.reason}</span>
+          <span className="mt-0.5 block text-xs text-muted">
+            {shift.reason}
+          </span>
         </span>
       </label>
     </li>

@@ -12,6 +12,7 @@ import {
   type HealthColor,
   type HealthReason,
   type HealthThresholds,
+  type ObservedMilestone,
   type RowStatus,
   type SeasonDismissedTaskItem,
   type SeasonHarvestByRowSnapshot,
@@ -394,6 +395,7 @@ export function buildSeasonSnapshot(input: {
   activities: SnapshotActivityInput[];
   currentHealth: { score: number; color: HealthColor; reasons: HealthReason[] };
   weather: SeasonWeatherSnapshot;
+  milestones?: ObservedMilestone[];
   /** Task ids dismissed by an earlier close of this season (before it was reopened). */
   earlierCloseDismissedTaskIds?: ReadonlySet<string>;
 }): SeasonSnapshot {
@@ -526,5 +528,8 @@ export function buildSeasonSnapshot(input: {
       dismissedByCloseList,
     },
     weather: input.weather,
+    ...(input.milestones && input.milestones.length > 0
+      ? { milestones: input.milestones }
+      : {}),
   };
 }

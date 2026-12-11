@@ -6,6 +6,8 @@ import {
   applyShiftsSchema,
   calendarTemplateFamily,
   localNoonInZone,
+  previewMilestoneSchema,
+  recordMilestoneSchema,
   undoAdjustmentsSchema,
 } from "@vineyard/shared";
 import { Router, type Request } from "express";
@@ -13,13 +15,23 @@ import { z } from "zod";
 import { prisma } from "../../db/prisma.js";
 import { serializeTask } from "../../lib/serialize.js";
 import { HttpError } from "../../middleware/error-handler.js";
-import { requireOperate, requireSetup } from "../auth/auth.middleware.js";
+import {
+  getAuthUser,
+  requireOperate,
+  requireSetup,
+} from "../auth/auth.middleware.js";
 import { withSeasonWrite } from "../seasons/season-routing.js";
 import { isVineyardDormant } from "../seasons/seasons.service.js";
 import {
   applySuggestedScheduleShifts,
   evaluateVineyardSchedulePace,
 } from "./climate-pace.service.js";
+import {
+  deleteMilestoneObservation,
+  getSeasonMilestones,
+  previewMilestoneObservation,
+  recordMilestoneObservation,
+} from "./milestones.service.js";
 import {
   applyActiveSeasonSchedule,
   getActiveSeasonSchedulePreview,
@@ -186,6 +198,49 @@ vineyardScheduleRouter.post(
     const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
     const body = applyShiftsSchema.parse(req.body);
     const data = await applySuggestedScheduleShifts(vineyardId, body.shifts);
+    res.json({ data });
+  },
+);
+
+vineyardScheduleRouter.get(
+  "/milestones",
+  async (req: Request<{ vineyardId: string }>, res) => {
+    const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
+    const data = await getSeasonMilestones(vineyardId);
+    res.json({ data });
+  },
+);
+
+vineyardScheduleRouter.post(
+  "/milestones/preview",
+  requireOperate,
+  async (req: Request<{ vineyardId: string }>, res) => {
+    const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
+    const body = previewMilestoneSchema.parse(req.body);
+    const data = await previewMilestoneObservation(vineyardId, body);
+    res.json({ data });
+  },
+);
+
+vineyardScheduleRouter.post(
+  "/milestones",
+  requireOperate,
+  async (req: Request<{ vineyardId: string }>, res) => {
+    const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
+    const actor = getAuthUser(req);
+    const body = recordMilestoneSchema.parse(req.body);
+    const data = await recordMilestoneObservation(vineyardId, body, actor.id);
+    res.status(201).json({ data });
+  },
+);
+
+vineyardScheduleRouter.delete(
+  "/milestones/:milestoneId",
+  requireOperate,
+  async (req: Request<{ vineyardId: string; milestoneId: string }>, res) => {
+    const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
+    const milestoneId = z.string().trim().min(1).max(160).parse(req.params.milestoneId);
+    const data = await deleteMilestoneObservation(vineyardId, milestoneId);
     res.json({ data });
   },
 );

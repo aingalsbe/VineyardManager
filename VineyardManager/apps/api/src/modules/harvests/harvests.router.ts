@@ -11,7 +11,8 @@ import { z } from "zod";
 import { prisma } from "../../db/prisma.js";
 import { serializeHarvest, serializeTask } from "../../lib/serialize.js";
 import { HttpError } from "../../middleware/error-handler.js";
-import { requireOperate } from "../auth/auth.middleware.js";
+import { getAuthUser, requireOperate } from "../auth/auth.middleware.js";
+import { autoRecordFirstHarvestMilestoneTx } from "../schedule/milestones.service.js";
 import { applyCompletionAdjustmentsTx } from "../schedule/schedule.service.js";
 import { withSeasonWrite } from "../seasons/season-routing.js";
 import {
@@ -101,6 +102,7 @@ harvestsRouter.get("/:id", async (req: Request<{ id: string }>, res) => {
 
 harvestsRouter.post("/", requireOperate, async (req, res) => {
   const body = createHarvestSchema.parse(req.body);
+  const actor = getAuthUser(req);
   const row = await requireRow(body.rowId);
   const harvestedAt = parseHarvestedAt(body.harvestedAt);
   const timeZone = row.vineyard.timezone || "America/Chicago";
@@ -118,6 +120,14 @@ harvestsRouter.post("/", requireOperate, async (req, res) => {
         crew: body.crew ?? null,
       },
       include: harvestWithRow,
+    });
+
+    const recordedMilestone = await autoRecordFirstHarvestMilestoneTx(tx, {
+      seasonId,
+      variety: row.variety,
+      harvestedAt,
+      timeZone,
+      actorId: actor.id,
     });
 
     let updatedTask = null;
@@ -198,13 +208,16 @@ harvestsRouter.post("/", requireOperate, async (req, res) => {
       }
     }
 
-    return { harvest, updatedTask, adjustedTasks };
+    return { harvest, updatedTask, adjustedTasks, recordedMilestone };
   });
 
   res.status(201).json({
     data: serializeHarvest(result.harvest),
     ...(result.updatedTask
       ? { updatedTask: serializeTask(result.updatedTask) }
+      : {}),
+    ...(result.recordedMilestone
+      ? { recordedMilestone: result.recordedMilestone }
       : {}),
     adjustedTasks: result.adjustedTasks,
   });
