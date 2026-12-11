@@ -172,9 +172,34 @@ export async function runDailyRainCheck(
     };
   }
 
-  const { point, geocoded } = await resolveVineyardPoint(vineyard);
+  let point: GeoPoint;
+  let geocoded: boolean;
+  try {
+    ({ point, geocoded } = await resolveVineyardPoint(vineyard));
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(
+      502,
+      "WEATHER_UNAVAILABLE",
+      error instanceof Error
+        ? error.message
+        : "Weather location lookup is currently unavailable",
+    );
+  }
 
-  const precip = await fetchPast24hPrecipitationInches(point, timeZone, asOf);
+  let precip: Awaited<ReturnType<typeof fetchPast24hPrecipitationInches>>;
+  try {
+    precip = await fetchPast24hPrecipitationInches(point, timeZone, asOf);
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(
+      502,
+      "WEATHER_UNAVAILABLE",
+      error instanceof Error
+        ? error.message
+        : "Weather provider is currently unavailable",
+    );
+  }
   if (options.forceRainInches != null && Number.isFinite(options.forceRainInches)) {
     precip.rainInches = Math.round(options.forceRainInches * 1000) / 1000;
   }

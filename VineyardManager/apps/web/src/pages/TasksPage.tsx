@@ -17,6 +17,7 @@ import {
   type ListNotice,
 } from "@/components/ListChrome";
 import { PageHeader } from "@/components/PageHeader";
+import { SeasonPaceBanner } from "@/components/tasks/SeasonPaceBanner";
 import { TaskCard } from "@/components/tasks/TaskCard";
 import { TaskFormDialog } from "@/components/tasks/TaskFormDialog";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,7 @@ export function TasksPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ListNotice | null>(null);
+  const [paceRefreshKey, setPaceRefreshKey] = useState(0);
   const selectedSeason = resolveSeasonFilter(seasons, seasonFilter);
 
   const openCreate = () => {
@@ -108,6 +110,7 @@ export function TasksPage() {
             })),
           );
           setNotice({ tone: "ok", text: "Schedule shifts undone." });
+          setPaceRefreshKey((k) => k + 1);
           await reload({ silent: true });
         } catch (error) {
           setNotice({
@@ -141,6 +144,7 @@ export function TasksPage() {
           result.adjustedTasks,
         );
       }
+      setPaceRefreshKey((k) => k + 1);
       await reload({ silent: true });
     } catch (error) {
       setActionError(
@@ -291,6 +295,32 @@ export function TasksPage() {
 
       {vineyardReady ? (
         <>
+          {!showRemoved && seasonFilter === "current" ? (
+            <SeasonPaceBanner
+              vineyardId={state.vineyard.id}
+              timeZone={state.vineyard.timezone}
+              canOperate={canOperate}
+              refreshKey={paceRefreshKey}
+              onShiftsApplied={async (adjustments) => {
+                if (adjustments.length > 0) {
+                  showAdjustmentsNotice(
+                    state.vineyard.id,
+                    "Applied weather & pace shifts.",
+                    adjustments,
+                  );
+                }
+                await reload({ silent: true });
+              }}
+              onAdvisoryTaskCreated={async (title) => {
+                setNotice({
+                  tone: "ok",
+                  text: `Added weather task “${title}”.`,
+                });
+                await reload({ silent: true });
+              }}
+            />
+          ) : null}
+
           <div className="mb-5 grid gap-3 sm:grid-cols-3">
             {!showRemoved ? (
               <label className="block">

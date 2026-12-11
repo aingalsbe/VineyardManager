@@ -11,6 +11,7 @@ import {
   taskScheduleMetaSchema,
   varietyProfilesSchema,
 } from "./schemas.js";
+import type { SeasonClimatePace } from "./climate-pace.js";
 import type { ActivityType, HealthColor, HealthReason } from "./types.js";
 import type {
   VarietyProfile,
@@ -282,6 +283,7 @@ export interface SeasonDto {
   closeVersion: number;
   reopenableUntil: string | null;
   hasSummary: boolean;
+  climatePace?: SeasonClimatePace | null;
   summary?: SeasonSummary | null;
   summaryHistory?: SeasonSummary[];
   createdAt: string;
