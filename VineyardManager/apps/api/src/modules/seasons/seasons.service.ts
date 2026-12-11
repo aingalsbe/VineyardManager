@@ -31,7 +31,11 @@ import {
 } from "@vineyard/shared";
 import { config } from "../../config.js";
 import { prisma } from "../../db/prisma.js";
-import { parseVarietyProfiles, serializeSeason } from "../../lib/serialize.js";
+import {
+  parseSeasonMilestones,
+  parseVarietyProfiles,
+  serializeSeason,
+} from "../../lib/serialize.js";
 import { HttpError } from "../../middleware/error-handler.js";
 import { fetchArchiveDateRange } from "../weather/open-meteo.client.js";
 import {
@@ -736,6 +740,7 @@ export async function closeSeason(
       activities: ctx.activities,
       currentHealth: ctx.currentHealth,
       weather,
+      milestones: parseSeasonMilestones(ctx.season.milestones),
       earlierCloseDismissedTaskIds: earlierCloseDismissedTaskIds(
         ctx.season.summaryHistory,
       ),

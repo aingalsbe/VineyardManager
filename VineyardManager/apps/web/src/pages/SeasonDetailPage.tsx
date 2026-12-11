@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useOutletContext, useParams } from "react-router-dom";
-import { SEASON_STATUS_LABELS, type SeasonDto } from "@vineyard/shared";
+import {
+  PHENOLOGY_MILESTONE_LABELS,
+  SEASON_STATUS_LABELS,
+  type SeasonDto,
+} from "@vineyard/shared";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import type { AppOutletContext } from "@/components/layout/AppLayout";
@@ -177,6 +181,39 @@ export function SeasonDetailPage() {
               )}
             </Card>
           </div>
+
+          {(() => {
+            const recorded =
+              (summary.milestones && summary.milestones.length > 0
+                ? summary.milestones
+                : season.milestones) ?? [];
+            if (recorded.length === 0) return null;
+            return (
+              <Card>
+                <CardTitle>Observed phenology milestones</CardTitle>
+                <ul className="mt-3 divide-y divide-border text-sm">
+                  {recorded.map((m) => (
+                    <li
+                      key={m.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2"
+                    >
+                      <span className="font-medium text-foreground">
+                        {PHENOLOGY_MILESTONE_LABELS[m.milestone]}
+                        {m.variety ? (
+                          <span className="ml-2 font-normal text-muted">
+                            ({m.variety})
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="font-semibold text-foreground">
+                        {formatShortDate(m.observedDate)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            );
+          })()}
 
           <Card>
             <CardTitle>Harvest</CardTitle>

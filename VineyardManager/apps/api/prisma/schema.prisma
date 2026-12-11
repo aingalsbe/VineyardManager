@@ -313,6 +313,7 @@ model Season {
   summary        Json?
   summaryHistory Json                @default("[]") @map("summary_history")
   climatePace    Json?               @map("climate_pace")
+  milestones     Json                @default("[]")
   /// Calendar template keys the user unchecked when starting this season; "Add missing calendar tasks" never re-adds them.
   declinedTemplateKeys String[]      @default([]) @map("declined_template_keys")
   createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)

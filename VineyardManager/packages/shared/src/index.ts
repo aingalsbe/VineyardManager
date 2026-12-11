@@ -11,3 +11,4 @@ export * from "./seasons.js";
 export * from "./variety-rules.js";
 export * from "./schedule-adjust.js";
 export * from "./climate-pace.js";
+export * from "./milestones.js";

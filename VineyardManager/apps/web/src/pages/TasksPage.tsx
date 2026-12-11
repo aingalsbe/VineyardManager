@@ -299,6 +299,12 @@ export function TasksPage() {
             <SeasonPaceBanner
               vineyardId={state.vineyard.id}
               timeZone={state.vineyard.timezone}
+              varieties={[
+                ...new Set([
+                  ...state.vineyard.varietyCatalog,
+                  ...state.rows.map((r) => r.variety).filter(Boolean),
+                ]),
+              ].sort((a, b) => a.localeCompare(b))}
               canOperate={canOperate}
               refreshKey={paceRefreshKey}
               onShiftsApplied={async (adjustments) => {
@@ -316,6 +322,22 @@ export function TasksPage() {
                   tone: "ok",
                   text: `Added weather task “${title}”.`,
                 });
+                await reload({ silent: true });
+              }}
+              onMilestoneRecorded={async (result) => {
+                const label = `${result.milestone.variety ? `${result.milestone.variety} ` : ""}${result.milestone.milestone.replace("_", " ")}`;
+                if (result.adjustments.length > 0) {
+                  showAdjustmentsNotice(
+                    state.vineyard.id,
+                    `Recorded observed ${label}.`,
+                    result.adjustments,
+                  );
+                } else {
+                  setNotice({
+                    tone: "ok",
+                    text: `Recorded observed ${label} (${formatShortDate(result.milestone.observedDate)}).`,
+                  });
+                }
                 await reload({ silent: true });
               }}
             />
