@@ -10,12 +10,14 @@ import {
   Zap,
 } from "lucide-react";
 import {
+  computeNextMilestoneInfo,
   formatYield,
   type ActivityType,
   type Harvest,
   type RowHealth,
   type SchedulePaceReport,
   type ScheduledTask,
+  type SeasonMilestonesResponse,
 } from "@vineyard/shared";
 import { ActivityFormDialog } from "@/components/activities/ActivityFormDialog";
 import { EmptyState } from "@/components/EmptyState";
@@ -36,7 +38,12 @@ import { useVineyardHealth } from "@/hooks/useVineyardHealth";
 import { useVineyardWeather } from "@/hooks/useVineyardWeather";
 import { useVineyardRows } from "@/hooks/useVineyardRows";
 import { useVineyardTasks } from "@/hooks/useVineyardTasks";
-import { ApiError, getSchedulePace, updateTask } from "@/lib/api";
+import {
+  ApiError,
+  getSchedulePace,
+  getSeasonMilestones,
+  updateTask,
+} from "@/lib/api";
 import { DORMANT_SWATCH, healthSwatch, isDormantHealth } from "@/lib/health";
 import { nextSeasonYear, startSeasonLabel } from "@/lib/seasonCopy";
 import { cn } from "@/lib/utils";
@@ -256,22 +263,36 @@ export function DashboardPage() {
   const vineyardId =
     rows.state.status === "ready" ? rows.state.vineyard.id : null;
   const [paceReport, setPaceReport] = useState<SchedulePaceReport | null>(null);
+  const [milestonesData, setMilestonesData] =
+    useState<SeasonMilestonesResponse | null>(null);
 
   useEffect(() => {
     if (!vineyardId || isDormant) {
       setPaceReport(null);
+      setMilestonesData(null);
       return;
     }
     const controller = new AbortController();
-    getSchedulePace(vineyardId, controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted) setPaceReport(data);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setPaceReport(null);
-      });
+    Promise.all([
+      getSchedulePace(vineyardId, controller.signal).catch(() => null),
+      getSeasonMilestones(vineyardId, controller.signal).catch(() => null),
+    ]).then(([pace, ms]) => {
+      if (controller.signal.aborted) return;
+      setPaceReport(pace);
+      setMilestonesData(ms);
+    });
     return () => controller.abort();
   }, [vineyardId, isDormant]);
+
+  const nextMilestone = useMemo(() => {
+    const pace = paceReport?.climatePace;
+    if (!pace) return null;
+    return computeNextMilestoneInfo({
+      asOfDateIso: pace.asOfDate,
+      projectedMilestones: pace.projectedMilestones,
+      observedMilestones: milestonesData?.milestones ?? [],
+    });
+  }, [paceReport, milestonesData]);
 
   const varieties = useMemo(() => buildVarietyLookup(readyRows), [readyRows]);
   const label = (row: Parameters<typeof rowLabel>[0]) => rowLabel(row, varieties);
@@ -636,6 +657,12 @@ export function DashboardPage() {
                 {paceReport.year} Season Pace:
               </span>{" "}
               <span>{paceReport.climatePace.summary}</span>
+              {nextMilestone ? (
+                <span className="text-muted">
+                  {" "}
+                  · {nextMilestone.summaryText}
+                </span>
+              ) : null}
             </p>
           </div>
           {paceReport.suggestedShifts.length > 0 ||
@@ -658,7 +685,7 @@ export function DashboardPage() {
               to="/tasks"
               className="shrink-0 text-sm font-medium text-primary hover:underline"
             >
-              View schedule
+              View timeline
             </Link>
           )}
         </section>

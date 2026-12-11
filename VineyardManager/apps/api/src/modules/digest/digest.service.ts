@@ -2,15 +2,27 @@ import {
   OPEN_TASK_STATUSES,
   addCalendarDays,
   calendarDateInZone,
+  computeNextMilestoneInfo,
+  seasonClimatePaceSchema,
 } from "@vineyard/shared";
 import { config } from "../../config.js";
 import { prisma } from "../../db/prisma.js";
+import {
+  parseSeasonMilestones,
+  parseTaskScheduleMeta,
+} from "../../lib/serialize.js";
 import { HttpError } from "../../middleware/error-handler.js";
 import { computeVineyardHealth } from "../health/health.service.js";
 import { getVineyardWeather } from "../weather/weather.service.js";
-import type { DigestData, DigestTask } from "./digest.types.js";
+import type {
+  DigestData,
+  DigestScheduleAdjustment,
+  DigestSeasonSchedule,
+  DigestTask,
+} from "./digest.types.js";
 
 export const DIGEST_TASK_LIST_LIMIT = 10;
+export const DIGEST_ADJUSTMENT_LIST_LIMIT = 8;
 const UPCOMING_DAYS = 7;
 
 /** Monday (YYYY-MM-DD) of the week containing isoDate. */
@@ -56,8 +68,9 @@ export async function buildDigestData(
   const timeZone = vineyard.timezone || "America/Chicago";
   const asOfDate = calendarDateInZone(asOf, timeZone);
   const upcomingEnd = addCalendarDays(asOfDate, UPCOMING_DAYS - 1);
+  const sevenDaysAgoMs = asOf.getTime() - 7 * 86_400_000;
 
-  const [openTasks, weather, health] = await Promise.all([
+  const [openTasks, weather, health, activeSeason] = await Promise.all([
     prisma.task.findMany({
       where: {
         vineyardId,
@@ -103,10 +116,17 @@ export async function buildDigestData(
         };
       }),
     computeVineyardHealth(vineyardId, asOf),
+    prisma.season.findFirst({
+      where: { vineyardId, status: "active" },
+      orderBy: [{ year: "desc" }],
+      select: { id: true, year: true, climatePace: true, milestones: true },
+    }),
   ]);
 
   const overdue: DigestTask[] = [];
   const upcoming: DigestTask[] = [];
+  const recentAdjustments: DigestScheduleAdjustment[] = [];
+
   for (const task of openTasks) {
     const dueDate = calendarDateInZone(task.dueAt, timeZone);
     const row = digestRowLabel(task.row);
@@ -120,6 +140,63 @@ export async function buildDigestData(
     };
     if (dueDate < asOfDate) overdue.push(item);
     else if (dueDate <= upcomingEnd) upcoming.push(item);
+
+    const meta = parseTaskScheduleMeta(task.scheduleMeta);
+    if (meta?.lastAdjustedAt && meta.lastAdjustedReason) {
+      const adjMs = Date.parse(meta.lastAdjustedAt);
+      if (
+        !Number.isNaN(adjMs) &&
+        adjMs >= sevenDaysAgoMs &&
+        adjMs <= asOf.getTime() + 60_000
+      ) {
+        const originalDueDate = meta.originalDueAt
+          ? calendarDateInZone(new Date(meta.originalDueAt), timeZone)
+          : null;
+        recentAdjustments.push({
+          taskId: task.id,
+          title: task.title,
+          dueDate,
+          originalDueDate,
+          reason: meta.lastAdjustedReason,
+          adjustedAt: meta.lastAdjustedAt,
+          variety: task.variety ?? null,
+        });
+      }
+    }
+  }
+
+  recentAdjustments.sort((a, b) => b.adjustedAt.localeCompare(a.adjustedAt));
+
+  let schedule: DigestSeasonSchedule | undefined;
+  if (activeSeason || recentAdjustments.length > 0) {
+    const parsedPace = activeSeason
+      ? seasonClimatePaceSchema.safeParse(activeSeason.climatePace)
+      : null;
+    const pace = parsedPace?.success ? parsedPace.data : null;
+    const milestones = activeSeason
+      ? parseSeasonMilestones(activeSeason.milestones)
+      : [];
+    const nextMilestone = computeNextMilestoneInfo({
+      asOfDateIso: asOfDate,
+      projectedMilestones: pace?.projectedMilestones ?? null,
+      observedMilestones: milestones,
+    });
+    const trimmedAdjustments = recentAdjustments.slice(
+      0,
+      DIGEST_ADJUSTMENT_LIST_LIMIT,
+    );
+    if (
+      pace?.summary ||
+      nextMilestone?.summaryText ||
+      trimmedAdjustments.length > 0
+    ) {
+      schedule = {
+        seasonYear: activeSeason?.year ?? Number(asOfDate.slice(0, 4)),
+        paceSummary: pace?.summary ?? null,
+        nextMilestoneText: nextMilestone?.summaryText ?? null,
+        adjustmentsThisWeek: trimmedAdjustments,
+      };
+    }
   }
 
   return {
@@ -135,6 +212,7 @@ export async function buildDigestData(
       upcoming: upcoming.slice(0, DIGEST_TASK_LIST_LIMIT),
       listLimit: DIGEST_TASK_LIST_LIMIT,
     },
+    ...(schedule ? { schedule } : {}),
     weather,
     health: {
       score: health.overall.score,
