@@ -2,17 +2,24 @@ import {
   ANNUAL_CALENDAR_TEMPLATES,
   SEASON_ERROR_CODES,
   annualCalendarDueDate,
+  applyScheduleSchema,
   calendarTemplateFamily,
   localNoonInZone,
+  undoAdjustmentsSchema,
 } from "@vineyard/shared";
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { prisma } from "../../db/prisma.js";
 import { serializeTask } from "../../lib/serialize.js";
 import { HttpError } from "../../middleware/error-handler.js";
-import { requireSetup } from "../auth/auth.middleware.js";
+import { requireOperate, requireSetup } from "../auth/auth.middleware.js";
 import { withSeasonWrite } from "../seasons/season-routing.js";
 import { isVineyardDormant } from "../seasons/seasons.service.js";
+import {
+  applyActiveSeasonSchedule,
+  getActiveSeasonSchedulePreview,
+  undoScheduleAdjustments,
+} from "./schedule.service.js";
 
 export const vineyardScheduleRouter = Router({ mergeParams: true });
 
@@ -117,6 +124,7 @@ export async function seedMissingCalendarTasksForVineyard(
             status: "pending",
             relatedActivityType: template.relatedActivityType,
             templateKey: template.templateKey,
+            stage: template.stage,
           },
           include: {
             row: { select: { id: true, code: true, name: true, deletedAt: true } },
@@ -135,6 +143,38 @@ export async function seedMissingCalendarTasksForVineyard(
     now,
   );
 }
+
+vineyardScheduleRouter.get(
+  "/preview",
+  requireSetup,
+  async (req: Request<{ vineyardId: string }>, res) => {
+    const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
+    const data = await getActiveSeasonSchedulePreview(vineyardId);
+    res.json({ data });
+  },
+);
+
+vineyardScheduleRouter.post(
+  "/apply",
+  requireSetup,
+  async (req: Request<{ vineyardId: string }>, res) => {
+    const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
+    const body = applyScheduleSchema.parse(req.body);
+    const data = await applyActiveSeasonSchedule(vineyardId, body);
+    res.status(data.createdTaskCount > 0 ? 201 : 200).json({ data });
+  },
+);
+
+vineyardScheduleRouter.post(
+  "/undo-adjustments",
+  requireOperate,
+  async (req: Request<{ vineyardId: string }>, res) => {
+    const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
+    const body = undoAdjustmentsSchema.parse(req.body);
+    const data = await undoScheduleAdjustments(vineyardId, body.adjustments);
+    res.json({ data });
+  },
+);
 
 vineyardScheduleRouter.post(
   "/seed",

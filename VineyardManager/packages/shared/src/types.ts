@@ -18,6 +18,8 @@ import type {
   WEATHER_ALERT_SOURCES,
   WEATHER_HAZARDS,
 } from "./constants.js";
+import type { CalendarStage, TaskScheduleMeta } from "./seasons.js";
+import type { VarietyProfiles } from "./variety-rules.js";
 
 export type UserRole = (typeof USER_ROLES)[number];
 export type VineStatus = (typeof VINE_STATUSES)[number];
@@ -89,6 +91,7 @@ export interface Vineyard extends Audited {
   healthThresholds: HealthThresholds;
   varietyCatalog: string[];
   varietyHarvestTags?: Record<string, "early" | "mid" | "late">;
+  varietyProfiles?: VarietyProfiles;
   hasLogo: boolean;
   rowLayout: RowLayout | null;
 }
@@ -478,6 +481,9 @@ export interface ScheduledTask extends Audited {
   dueAt: string;
   status: TaskStatus;
   relatedActivityType?: ActivityType | null;
+  stage?: CalendarStage | null;
+  variety?: string | null;
+  scheduleMeta?: TaskScheduleMeta | null;
   row?: RowRef | null;
 }
 

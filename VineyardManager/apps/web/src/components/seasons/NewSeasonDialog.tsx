@@ -140,6 +140,9 @@ export function NewSeasonDialog({
           title: t.title,
           body: t.body,
           relatedActivityType: t.relatedActivityType,
+          stage: t.stage,
+          variety: t.variety ?? null,
+          scheduleMeta: t.scheduleMeta ?? null,
         })),
         ...(Object.keys(confirmedTags).length > 0
           ? { varietyHarvestTags: confirmedTags }
@@ -323,6 +326,9 @@ export function NewSeasonDialog({
                                 <span className="font-medium text-foreground">
                                   {task.title}
                                 </span>
+                                {task.variety ? (
+                                  <Badge variant="muted">{task.variety}</Badge>
+                                ) : null}
                                 {task.isEstimate ? (
                                   <Badge variant="muted">Estimate</Badge>
                                 ) : null}
@@ -330,6 +336,16 @@ export function NewSeasonDialog({
                               <span className="mt-0.5 block text-xs text-muted">
                                 {task.body}
                               </span>
+                              {task.scheduleMeta?.dependsOnTemplateKey &&
+                              (task.scheduleMeta.cadenceDays ??
+                                task.scheduleMeta.offsetDays) ? (
+                                <span className="mt-1 block text-xs font-medium text-primary">
+                                  Auto-slides +
+                                  {task.scheduleMeta.cadenceDays ??
+                                    task.scheduleMeta.offsetDays}
+                                  d when prior step completes
+                                </span>
+                              ) : null}
                             </span>
                           </label>
                           <div className="shrink-0 sm:w-40">

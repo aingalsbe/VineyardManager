@@ -1,7 +1,21 @@
 import { z } from "zod";
-import { SEASON_STATUSES, VARIETY_HARVEST_TIMINGS } from "./constants.js";
-import { activityTypeSchema } from "./schemas.js";
+import {
+  CALENDAR_STAGES,
+  SEASON_STATUSES,
+  TASK_SCHEDULE_ANCHOR_TYPES,
+  VARIETY_HARVEST_TIMINGS,
+} from "./constants.js";
+import {
+  activityTypeSchema,
+  calendarStageSchema,
+  taskScheduleMetaSchema,
+  varietyProfilesSchema,
+} from "./schemas.js";
 import type { ActivityType, HealthColor, HealthReason } from "./types.js";
+import type {
+  VarietyProfile,
+  VarietyProfileSuggestion,
+} from "./variety-rules.js";
 
 export type SeasonStatus = (typeof SEASON_STATUSES)[number];
 
@@ -30,16 +44,31 @@ export const VARIETY_HARVEST_TIMING_LABELS: Record<VarietyHarvestTiming, string>
 
 export type VarietyHarvestTags = Record<string, VarietyHarvestTiming>;
 
-export const CALENDAR_STAGES = [
-  "dormant",
-  "bud_break",
-  "bloom",
-  "bloom_to_veraison",
-  "veraison",
-  "harvest",
-  "post_harvest",
-] as const;
 export type CalendarStage = (typeof CALENDAR_STAGES)[number];
+
+export type TaskScheduleAnchorType = (typeof TASK_SCHEDULE_ANCHOR_TYPES)[number];
+
+export interface TaskScheduleMeta {
+  anchorType: TaskScheduleAnchorType;
+  dependsOnTemplateKey?: string | null;
+  offsetDays?: number | null;
+  cadenceDays?: number | null;
+  dateLocked?: boolean;
+  originalDueAt?: string | null;
+  lastAdjustedAt?: string | null;
+  lastAdjustedReason?: string | null;
+  sourceRule?: string | null;
+}
+
+export interface TaskAdjustment {
+  taskId: string;
+  templateKey: string | null;
+  title: string;
+  previousDueAt: string;
+  newDueAt: string;
+  deltaDays: number;
+  reason: string;
+}
 
 export const CALENDAR_STAGE_LABELS: Record<CalendarStage, string> = {
   dormant: "Dormant",
@@ -347,6 +376,8 @@ export interface NewSeasonSuggestedTask {
   source: string;
   isEstimate: boolean;
   variety?: string | null;
+  scheduleMeta?: TaskScheduleMeta | null;
+  alreadyExists?: boolean;
 }
 
 export interface NewSeasonVarietySuggestion {
@@ -354,6 +385,8 @@ export interface NewSeasonVarietySuggestion {
   currentTag: VarietyHarvestTiming | null;
   suggestedTag: VarietyHarvestTiming | null;
   suggestionSource: string | null;
+  currentProfile?: VarietyProfile | null;
+  suggestedProfile?: VarietyProfileSuggestion | null;
 }
 
 export interface NewSeasonClimateSummary {
@@ -375,10 +408,33 @@ export interface NewSeasonPreview {
   tasks: NewSeasonSuggestedTask[];
 }
 
+export interface ActiveSeasonSchedulePreview {
+  seasonId: string;
+  year: number;
+  calendarSource: "location" | "fixed_fallback";
+  calendarNote: string;
+  climateSummary: NewSeasonClimateSummary | null;
+  varieties: NewSeasonVarietySuggestion[];
+  tasks: NewSeasonSuggestedTask[];
+  existingTaskCount: number;
+}
+
 export interface NewSeasonResult {
   season: SeasonDto;
   promotedFromPlanned: boolean;
   createdTaskCount: number;
+}
+
+export interface ApplyScheduleResult {
+  seasonId: string;
+  year: number;
+  createdTaskCount: number;
+  skippedExistingCount: number;
+}
+
+export interface UndoAdjustmentsResult {
+  revertedCount: number;
+  revertedTaskIds: string[];
 }
 
 export const seasonStatusSchema = z.enum(SEASON_STATUSES);
@@ -402,10 +458,35 @@ export const newSeasonTaskInputSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   body: z.string().max(4000).optional(),
   relatedActivityType: activityTypeSchema.nullable().optional(),
+  stage: calendarStageSchema.nullable().optional(),
+  variety: z.string().trim().max(80).nullable().optional(),
+  scheduleMeta: taskScheduleMetaSchema.nullable().optional(),
 });
+
+export type ApplyScheduleTaskInput = z.infer<typeof newSeasonTaskInputSchema>;
 
 export const createNewSeasonSchema = z.object({
   year: z.coerce.number().int().min(1900).max(2100),
   tasks: z.array(newSeasonTaskInputSchema).max(100),
   varietyHarvestTags: varietyHarvestTagsSchema.optional(),
+  varietyProfiles: varietyProfilesSchema.optional(),
+});
+
+export const applyScheduleSchema = z.object({
+  tasks: z.array(newSeasonTaskInputSchema).max(100),
+  varietyHarvestTags: varietyHarvestTagsSchema.optional(),
+  varietyProfiles: varietyProfilesSchema.optional(),
+});
+
+export type ApplyScheduleInput = z.infer<typeof applyScheduleSchema>;
+
+export const undoAdjustmentItemSchema = z.object({
+  taskId: z.string().uuid(),
+  previousDueAt: z.string().min(1),
+});
+
+export type UndoAdjustmentItem = z.infer<typeof undoAdjustmentItemSchema>;
+
+export const undoAdjustmentsSchema = z.object({
+  adjustments: z.array(undoAdjustmentItemSchema).min(1).max(100),
 });

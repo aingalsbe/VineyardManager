@@ -4,13 +4,16 @@ import {
   listPaginationQuerySchema,
   taskStatusSchema,
   updateTaskSchema,
+  type TaskAdjustment,
+  type TaskScheduleMeta,
 } from "@vineyard/shared";
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { prisma } from "../../db/prisma.js";
-import { serializeTask } from "../../lib/serialize.js";
+import { parseTaskScheduleMeta, serializeTask } from "../../lib/serialize.js";
 import { HttpError } from "../../middleware/error-handler.js";
 import { requireOperate } from "../auth/auth.middleware.js";
+import { applyCompletionAdjustmentsTx } from "../schedule/schedule.service.js";
 import { withSeasonWrite } from "../seasons/season-routing.js";
 import {
   assertSeasonWritable,
@@ -42,7 +45,7 @@ function parseDueAt(value: string): Date {
 async function requireVineyard(vineyardId: string) {
   const vineyard = await prisma.vineyard.findFirst({
     where: { id: vineyardId, deletedAt: null },
-    select: { id: true },
+    select: { id: true, timezone: true },
   });
   if (!vineyard) {
     throw new HttpError(404, "NOT_FOUND", "Vineyard not found");
@@ -120,6 +123,8 @@ tasksRouter.post("/", requireOperate, async (req: Request<{ vineyardId: string }
         dueAt: parseDueAt(body.dueAt),
         status: body.status,
         relatedActivityType: body.relatedActivityType,
+        stage: body.stage ?? null,
+        variety: body.variety ?? null,
       },
       include: taskWithRow,
     }),
@@ -134,29 +139,16 @@ tasksRouter.patch(
   async (req: Request<{ vineyardId: string; taskId: string }>, res) => {
     const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
     const taskId = taskIdParam.parse(req.params.taskId);
-    await requireVineyard(vineyardId);
+    const vineyard = await requireVineyard(vineyardId);
     const body = updateTaskSchema.parse(req.body);
 
     if (body.rowId) {
       await requireRowInVineyard(vineyardId, body.rowId);
     }
 
-    const data: Prisma.TaskUpdateInput = {};
-    if (body.title !== undefined) data.title = body.title;
-    if (body.body !== undefined) data.body = body.body;
-    if (body.type !== undefined) data.type = body.type;
-    if (body.status !== undefined) data.status = body.status;
-    if (body.relatedActivityType !== undefined) {
-      data.relatedActivityType = body.relatedActivityType;
-    }
-    if (body.dueAt !== undefined) data.dueAt = parseDueAt(body.dueAt);
-    if (body.rowId !== undefined) {
-      data.row = body.rowId
-        ? { connect: { id: body.rowId } }
-        : { disconnect: true };
-    }
+    const nextDueAt = body.dueAt !== undefined ? parseDueAt(body.dueAt) : undefined;
 
-    const task = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const existing = await tx.task.findFirst({
         where: { id: taskId, vineyardId, deletedAt: null },
         include: { season: { select: { status: true } } },
@@ -165,14 +157,76 @@ tasksRouter.patch(
         throw new HttpError(404, "NOT_FOUND", "Task not found");
       }
       await assertSeasonWritable(tx, existing);
-      return tx.task.update({
+
+      const data: Prisma.TaskUpdateInput = {};
+      if (body.title !== undefined) data.title = body.title;
+      if (body.body !== undefined) data.body = body.body;
+      if (body.type !== undefined) data.type = body.type;
+      if (body.status !== undefined) data.status = body.status;
+      if (body.relatedActivityType !== undefined) {
+        data.relatedActivityType = body.relatedActivityType;
+      }
+      if (body.stage !== undefined) data.stage = body.stage;
+      if (body.variety !== undefined) data.variety = body.variety;
+      if (nextDueAt !== undefined) data.dueAt = nextDueAt;
+      if (body.rowId !== undefined) {
+        data.row = body.rowId
+          ? { connect: { id: body.rowId } }
+          : { disconnect: true };
+      }
+
+      const dueAtChanged =
+        nextDueAt !== undefined &&
+        nextDueAt.getTime() !== existing.dueAt.getTime();
+      if (body.dateLocked !== undefined || dueAtChanged) {
+        const existingMeta = parseTaskScheduleMeta(existing.scheduleMeta);
+        const nextMeta: TaskScheduleMeta = {
+          anchorType: existingMeta?.anchorType ?? "manual_fixed",
+          ...(existingMeta ?? {}),
+          dateLocked:
+            body.dateLocked !== undefined
+              ? body.dateLocked
+              : dueAtChanged
+                ? true
+                : existingMeta?.dateLocked,
+          originalDueAt:
+            existingMeta?.originalDueAt ??
+            (dueAtChanged ? existing.dueAt.toISOString() : null),
+        };
+        data.scheduleMeta = nextMeta as unknown as Prisma.InputJsonValue;
+      }
+
+      const updated = await tx.task.update({
         where: { id: taskId },
         data,
         include: taskWithRow,
       });
+
+      let adjustedTasks: TaskAdjustment[] = [];
+      if (
+        existing.status !== "acknowledged" &&
+        updated.status === "acknowledged"
+      ) {
+        adjustedTasks = await applyCompletionAdjustmentsTx(tx, {
+          vineyardId,
+          seasonId: updated.seasonId,
+          completedTask: {
+            id: updated.id,
+            templateKey: updated.templateKey,
+            title: updated.title,
+          },
+          completedAt: new Date(),
+          timeZone: vineyard.timezone || "America/Chicago",
+        });
+      }
+
+      return { task: updated, adjustedTasks };
     });
 
-    res.json({ data: serializeTask(task) });
+    res.json({
+      data: serializeTask(result.task),
+      adjustedTasks: result.adjustedTasks,
+    });
   },
 );
 

@@ -1,12 +1,18 @@
 import {
   SEASON_CALENDAR_RULES,
   addCalendarDays,
+  diffIsoDates,
   suggestVarietyHarvestTiming,
+  suggestVarietyProfile,
+  type CalendarStage,
   type NewSeasonClimateSummary,
   type NewSeasonSuggestedTask,
   type NewSeasonVarietySuggestion,
+  type TaskScheduleMeta,
   type VarietyHarvestTags,
   type VarietyHarvestTiming,
+  type VarietyProfile,
+  type VarietyProfiles,
 } from "@vineyard/shared";
 import {
   fetchArchiveDateRange,
@@ -102,6 +108,31 @@ const STRIP_WEED_PASS_2_TEXT = {
 };
 const PEST_SCOUTING_BODY =
   "Scout canopy and clusters for insect or disease pressure; treat if pressure is up (e.g., Japanese beetles).";
+const FROST_WATCH_EARLY_BUD_TEXT = {
+  title: "Late frost watch (early-bud varieties)",
+  body: "Early-budding varieties break near average last spring frost. Monitor overnight lows near 32°F and prepare frost protection.",
+};
+
+function shootThinningText(varietyName: string): { title: string; body: string } {
+  return {
+    title: `Shoot thinning — ${varietyName}`,
+    body: `Thin excess shoots and suckers on high-vigor ${varietyName} vines to balance crop load and open canopy sunlight.`,
+  };
+}
+
+function canopyAirflowText(varietyName: string): { title: string; body: string } {
+  return {
+    title: `Canopy airflow & bunch-rot check — ${varietyName}`,
+    body: `Pull fruiting-zone leaves and inspect tight clusters on ${varietyName} for airflow and early bunch-rot signs.`,
+  };
+}
+
+function brixCheckText(varietyName: string): { title: string; body: string } {
+  return {
+    title: `Brix & maturity check — ${varietyName}`,
+    body: `Start checking sugar levels (Brix), acidity, and berry flavor on ${varietyName} ~2 weeks ahead of harvest.`,
+  };
+}
 
 function harvestWindowText(varietyName: string): { title: string; body: string } {
   return {
@@ -118,10 +149,15 @@ function humanizeSlug(slug: string): string {
     .join(" ");
 }
 
+function varietyNameFromSlug(slug: string, varieties: readonly string[]): string {
+  const match = harvestSlugsForVarieties(varieties).find((v) => v.slug === slug);
+  return match?.name ?? humanizeSlug(slug);
+}
+
 /**
- * Title, body and activity type for a location-calendar template key (D-B).
- * Used by POST /seasons/new when a client omits title/body. Returns null for
- * keys the location calendar does not produce with its own text.
+ * Title, body, stage, variety and activity type for a location-calendar template key (D-B).
+ * Used by POST /seasons/new and POST /schedule/apply when a client omits title/body.
+ * Returns null for keys the location calendar does not produce with its own text.
  */
 export function resolveLocationTaskDefaults(
   templateKey: string,
@@ -130,13 +166,33 @@ export function resolveLocationTaskDefaults(
   title: string;
   body: string;
   relatedActivityType: NewSeasonSuggestedTask["relatedActivityType"];
+  stage?: CalendarStage;
+  variety?: string | null;
 } | null {
   const key = templateKey.trim();
+  if (key === "frost_watch_early_bud") {
+    return {
+      ...FROST_WATCH_EARLY_BUD_TEXT,
+      relatedActivityType: "health_observation",
+      stage: "bud_break",
+      variety: null,
+    };
+  }
   if (key === "strip_weed_pass_1") {
-    return { ...STRIP_WEED_PASS_1_TEXT, relatedActivityType: "weed_prevention" };
+    return {
+      ...STRIP_WEED_PASS_1_TEXT,
+      relatedActivityType: "weed_prevention",
+      stage: "bloom",
+      variety: null,
+    };
   }
   if (key === "strip_weed_pass_2") {
-    return { ...STRIP_WEED_PASS_2_TEXT, relatedActivityType: "weed_prevention" };
+    return {
+      ...STRIP_WEED_PASS_2_TEXT,
+      relatedActivityType: "weed_prevention",
+      stage: "bloom_to_veraison",
+      variety: null,
+    };
   }
   const pest = /^pest_scouting_(\d+)$/.exec(key);
   if (pest) {
@@ -144,13 +200,49 @@ export function resolveLocationTaskDefaults(
       title: `Pest scouting #${pest[1]}`,
       body: PEST_SCOUTING_BODY,
       relatedActivityType: "pest_prevention",
+      stage: "bloom_to_veraison",
+      variety: null,
+    };
+  }
+  if (key.startsWith("shoot_thinning_")) {
+    const slug = key.slice("shoot_thinning_".length);
+    const name = varietyNameFromSlug(slug, varieties);
+    return {
+      ...shootThinningText(name),
+      relatedActivityType: "pruning",
+      stage: "bud_break",
+      variety: name,
+    };
+  }
+  if (key.startsWith("canopy_airflow_")) {
+    const slug = key.slice("canopy_airflow_".length);
+    const name = varietyNameFromSlug(slug, varieties);
+    return {
+      ...canopyAirflowText(name),
+      relatedActivityType: "pest_prevention",
+      stage: "bloom_to_veraison",
+      variety: name,
+    };
+  }
+  if (key.startsWith("brix_check_")) {
+    const slug = key.slice("brix_check_".length);
+    const name = varietyNameFromSlug(slug, varieties);
+    return {
+      ...brixCheckText(name),
+      relatedActivityType: "health_observation",
+      stage: "veraison",
+      variety: name,
     };
   }
   if (key.startsWith("harvest_") && key !== "harvest_window") {
     const slug = key.slice("harvest_".length);
-    const match = harvestSlugsForVarieties(varieties).find((v) => v.slug === slug);
-    const name = match?.name ?? humanizeSlug(slug);
-    return { ...harvestWindowText(name), relatedActivityType: "harvest" };
+    const name = varietyNameFromSlug(slug, varieties);
+    return {
+      ...harvestWindowText(name),
+      relatedActivityType: "harvest",
+      stage: "harvest",
+      variety: name,
+    };
   }
   return null;
 }
@@ -304,20 +396,42 @@ export function computeClimateMilestones(
 }
 
 /**
- * Build variety suggestion rows for Setup & New Season preview (E4).
- * Never auto-applies suggestions into currentTag.
+ * Build variety suggestion rows for Setup & New Season / Active Schedule preview (E4 + Slice 1).
+ * Never auto-applies suggestions into currentTag or currentProfile.
  */
 export function buildVarietySuggestions(
   catalog: readonly string[],
   confirmedTags: VarietyHarvestTags,
+  confirmedProfiles: VarietyProfiles = {},
 ): NewSeasonVarietySuggestion[] {
   return catalog.map((name) => {
     const suggestion = suggestVarietyHarvestTiming(name);
+    const profileSuggestion = suggestVarietyProfile(name);
+    const savedProfile = confirmedProfiles[name];
+    const currentTag = savedProfile?.harvest ?? confirmedTags[name] ?? null;
+    const hasProfile =
+      savedProfile != null &&
+      (savedProfile.budBreak !== undefined ||
+        savedProfile.harvest !== undefined ||
+        (savedProfile.traits !== undefined && savedProfile.traits.length > 0));
+
+    const currentProfile: VarietyProfile | null = hasProfile
+      ? {
+          ...(savedProfile.budBreak ? { budBreak: savedProfile.budBreak } : {}),
+          ...(currentTag ? { harvest: currentTag } : {}),
+          ...(savedProfile.traits ? { traits: [...savedProfile.traits] } : {}),
+        }
+      : currentTag
+        ? { harvest: currentTag }
+        : null;
+
     return {
       name,
-      currentTag: confirmedTags[name] ?? null,
+      currentTag,
       suggestedTag: suggestion?.timing ?? null,
       suggestionSource: suggestion?.source ?? null,
+      currentProfile,
+      suggestedProfile: profileSuggestion,
     };
   });
 }
@@ -345,15 +459,17 @@ function harvestDoyForTiming(
 }
 
 /**
- * Pure location-based calendar builder (E2, E4, D-10, D-11, D-12, D-15).
- * Produces tasks ordered by stage with Dormant Pruning first.
- * Every task carries a rule+source citation; estimates are flagged isEstimate=true.
+ * Pure location-based calendar builder (E2, E4, D-10, D-11, D-12, D-15 + v1.3.0 Slices 1 & 2).
+ * Produces tasks ordered by stage with Dormant Pruning first, Option A variety-divergent
+ * tasks (early-bud frost watch, high-vigor shoot thinning, tight-cluster canopy airflow,
+ * per-variety Brix checks & harvest windows), and scheduleMeta chains for auto-sliding.
  */
 export function buildLocationBasedSeasonCalendar(input: {
   targetYear: number;
   historyDays: OpenMeteoHistoryDay[];
   varieties: readonly string[];
   confirmedTags: VarietyHarvestTags;
+  varietyProfiles?: VarietyProfiles;
 }): {
   climateSummary: NewSeasonClimateSummary;
   tasks: NewSeasonSuggestedTask[];
@@ -362,6 +478,9 @@ export function buildLocationBasedSeasonCalendar(input: {
   if (!milestones) return null;
 
   const y = input.targetYear;
+  const profiles = input.varietyProfiles ?? {};
+  const varietySlugs = harvestSlugsForVarieties(input.varieties);
+
   const budBreakDate = doyToIsoDate(y, milestones.budBreakDoy);
   const dormantPruneDate = addCalendarDays(
     budBreakDate,
@@ -380,10 +499,24 @@ export function buildLocationBasedSeasonCalendar(input: {
     y,
     Math.round((milestones.bloomDoy + milestones.veraisonDoy) / 2),
   );
+  const weedPassGapDays = Math.max(14, diffIsoDates(weedPass2Date, weedPass1Date));
   const waterCheckDate = addCalendarDays(veraisonDate, -7);
   const winterizeDate = doyToIsoDate(
     y,
     milestones.firstFallFrostDoy ? milestones.firstFallFrostDoy + 7 : 314,
+  );
+
+  const earlyBudVarieties = varietySlugs.filter(
+    ({ name }) => profiles[name]?.budBreak === "early",
+  );
+  const highVigorVarieties = varietySlugs.filter(({ name }) =>
+    profiles[name]?.traits?.includes("high_vigor"),
+  );
+  const tightClusterVarieties = varietySlugs.filter(({ name }) =>
+    profiles[name]?.traits?.includes("tight_clusters"),
+  );
+  const coldTenderVarieties = varietySlugs.filter(({ name }) =>
+    profiles[name]?.traits?.includes("cold_tender"),
   );
 
   const tasks: NewSeasonSuggestedTask[] = [
@@ -398,7 +531,40 @@ export function buildLocationBasedSeasonCalendar(input: {
       source: SEASON_CALENDAR_RULES.dormantPruning.source,
       isEstimate: true,
       variety: null,
+      scheduleMeta: {
+        anchorType: "milestone_gdd",
+        sourceRule: SEASON_CALENDAR_RULES.dormantPruning.source,
+      },
     },
+  ];
+
+  // Option A: Late frost watch emitted when any variety is confirmed early bud-break.
+  if (earlyBudVarieties.length > 0) {
+    const earlyBudDoy =
+      milestones.budBreakDoy + SEASON_CALENDAR_RULES.budBreak.earlyOffsetDays;
+    const frostWatchDoy = milestones.lastSpringFrostDoy
+      ? Math.max(earlyBudDoy, milestones.lastSpringFrostDoy - 5)
+      : earlyBudDoy;
+    tasks.push({
+      templateKey: "frost_watch_early_bud",
+      ...FROST_WATCH_EARLY_BUD_TEXT,
+      stage: "bud_break",
+      dueDate: doyToIsoDate(y, frostWatchDoy),
+      checked: true,
+      relatedActivityType: "health_observation",
+      source: milestones.lastSpringFrostDoy
+        ? `${SEASON_CALENDAR_RULES.lastSpringFrost.source} (early-bud varieties)`
+        : `${SEASON_CALENDAR_RULES.budBreak.source} (early-bud varieties)`,
+      isEstimate: true,
+      variety: earlyBudVarieties.map((v) => v.name).join(", "),
+      scheduleMeta: {
+        anchorType: "weather_rule",
+        sourceRule: SEASON_CALENDAR_RULES.lastSpringFrost.source,
+      },
+    });
+  }
+
+  tasks.push(
     {
       templateKey: "spring_feed",
       title: "Spring feed",
@@ -410,6 +576,12 @@ export function buildLocationBasedSeasonCalendar(input: {
       source: `7 days after estimated bud break — ${SEASON_CALENDAR_RULES.budBreak.source}`,
       isEstimate: true,
       variety: null,
+      scheduleMeta: {
+        anchorType: "after_task",
+        dependsOnTemplateKey: "dormant_prune",
+        offsetDays: 21,
+        sourceRule: "21 days after dormant prune (~7 days after bud break)",
+      },
     },
     {
       templateKey: "vine_replacement_check",
@@ -424,7 +596,46 @@ export function buildLocationBasedSeasonCalendar(input: {
         : SEASON_CALENDAR_RULES.budBreak.source,
       isEstimate: milestones.lastSpringFrostDoy === null,
       variety: null,
+      scheduleMeta: {
+        anchorType: "weather_rule",
+        sourceRule: milestones.lastSpringFrostDoy
+          ? SEASON_CALENDAR_RULES.lastSpringFrost.source
+          : SEASON_CALENDAR_RULES.budBreak.source,
+      },
     },
+  );
+
+  // Option A: Shoot thinning per high-vigor variety (~21d after variety bud break).
+  for (const { slug, name: varietyName } of highVigorVarieties) {
+    const budTiming = profiles[varietyName]?.budBreak ?? "mid";
+    const budOffset =
+      budTiming === "early"
+        ? SEASON_CALENDAR_RULES.budBreak.earlyOffsetDays
+        : budTiming === "late"
+          ? SEASON_CALENDAR_RULES.budBreak.lateOffsetDays
+          : 0;
+    const shootThinDoy =
+      milestones.budBreakDoy +
+      budOffset +
+      SEASON_CALENDAR_RULES.shootThinning.daysAfterBudBreak;
+    tasks.push({
+      templateKey: `shoot_thinning_${slug}`,
+      ...shootThinningText(varietyName),
+      stage: "bud_break",
+      dueDate: doyToIsoDate(y, shootThinDoy),
+      checked: true,
+      relatedActivityType: "pruning",
+      source: SEASON_CALENDAR_RULES.shootThinning.source,
+      isEstimate: true,
+      variety: varietyName,
+      scheduleMeta: {
+        anchorType: "milestone_gdd",
+        sourceRule: SEASON_CALENDAR_RULES.shootThinning.source,
+      },
+    });
+  }
+
+  tasks.push(
     {
       templateKey: "strip_weed_pass_1",
       ...STRIP_WEED_PASS_1_TEXT,
@@ -435,6 +646,10 @@ export function buildLocationBasedSeasonCalendar(input: {
       source: SEASON_CALENDAR_RULES.bloom.source,
       isEstimate: false,
       variety: null,
+      scheduleMeta: {
+        anchorType: "milestone_gdd",
+        sourceRule: SEASON_CALENDAR_RULES.bloom.source,
+      },
     },
     {
       templateKey: "strip_weed_pass_2",
@@ -446,13 +661,54 @@ export function buildLocationBasedSeasonCalendar(input: {
       source: `${SEASON_CALENDAR_RULES.bloom.source}; ${SEASON_CALENDAR_RULES.veraison.source}`,
       isEstimate: false,
       variety: null,
+      scheduleMeta: {
+        anchorType: "after_task",
+        dependsOnTemplateKey: "strip_weed_pass_1",
+        offsetDays: weedPassGapDays,
+        sourceRule: `${weedPassGapDays} days after pre-bloom strip/weed pass`,
+      },
     },
-  ];
+  );
 
-  // D-11: Pest scouting every 2 weeks from bloom to veraison; no spray products/rates.
+  // Option A: Canopy airflow / bunch-rot check per tight-cluster variety (~14d after bloom).
+  for (const { slug, name: varietyName } of tightClusterVarieties) {
+    const canopyDoy =
+      milestones.bloomDoy + SEASON_CALENDAR_RULES.canopyAirflow.daysAfterBloom;
+    tasks.push({
+      templateKey: `canopy_airflow_${slug}`,
+      ...canopyAirflowText(varietyName),
+      stage: "bloom_to_veraison",
+      dueDate: doyToIsoDate(y, canopyDoy),
+      checked: true,
+      relatedActivityType: "pest_prevention",
+      source: SEASON_CALENDAR_RULES.canopyAirflow.source,
+      isEstimate: true,
+      variety: varietyName,
+      scheduleMeta: {
+        anchorType: "milestone_gdd",
+        sourceRule: SEASON_CALENDAR_RULES.canopyAirflow.source,
+      },
+    });
+  }
+
+  // D-11: Pest scouting every 2 weeks from bloom to veraison; chained cadence for auto-sliding.
   let scoutIndex = 1;
   let scoutDoy = milestones.bloomDoy;
   while (scoutDoy <= milestones.veraisonDoy && scoutIndex <= 6) {
+    const scoutMeta: TaskScheduleMeta =
+      scoutIndex === 1
+        ? {
+            anchorType: "milestone_gdd",
+            cadenceDays: 14,
+            sourceRule: "Every 14 days from bloom to veraison",
+          }
+        : {
+            anchorType: "cadence",
+            dependsOnTemplateKey: `pest_scouting_${scoutIndex - 1}`,
+            cadenceDays: 14,
+            offsetDays: 14,
+            sourceRule: `14 days after Pest scouting #${scoutIndex - 1}`,
+          };
     tasks.push({
       templateKey: `pest_scouting_${scoutIndex}`,
       title: `Pest scouting #${scoutIndex}`,
@@ -464,6 +720,7 @@ export function buildLocationBasedSeasonCalendar(input: {
       source: `Every 2 weeks bloom → veraison (${SEASON_CALENDAR_RULES.bloom.source}; ${SEASON_CALENDAR_RULES.veraison.source})`,
       isEstimate: false,
       variety: null,
+      scheduleMeta: scoutMeta,
     });
     scoutIndex += 1;
     scoutDoy += 14;
@@ -480,14 +737,15 @@ export function buildLocationBasedSeasonCalendar(input: {
     source: SEASON_CALENDAR_RULES.veraison.source,
     isEstimate: false,
     variety: null,
+    scheduleMeta: {
+      anchorType: "milestone_gdd",
+      sourceRule: SEASON_CALENDAR_RULES.veraison.source,
+    },
   });
 
-  // E2 & E4: One harvest window per variety in catalog; NEVER auto-apply suggestions.
+  // E2 & E4 + Option A: Per-variety Brix check (-14d) chained to Harvest window; NEVER auto-apply suggestions.
   // Unconfirmed varieties default to the mid-season band until confirmed by the user.
-  const uniqueVarieties = [
-    ...new Set(input.varieties.map((v) => v.trim()).filter(Boolean)),
-  ];
-  if (uniqueVarieties.length === 0) {
+  if (varietySlugs.length === 0) {
     const mid = harvestDoyForTiming(milestones, "mid");
     tasks.push({
       templateKey: "harvest_window",
@@ -500,19 +758,44 @@ export function buildLocationBasedSeasonCalendar(input: {
       source: mid.source,
       isEstimate: true,
       variety: null,
+      scheduleMeta: {
+        anchorType: "milestone_gdd",
+        sourceRule: mid.source,
+      },
     });
   } else {
-    for (const { slug, name: varietyName } of harvestSlugsForVarieties(
-      uniqueVarieties,
-    )) {
-      const confirmed = input.confirmedTags[varietyName] ?? null;
+    for (const { slug, name: varietyName } of varietySlugs) {
+      const confirmed =
+        profiles[varietyName]?.harvest ?? input.confirmedTags[varietyName] ?? null;
       const effectiveTiming: VarietyHarvestTiming = confirmed ?? "mid";
       const band = harvestDoyForTiming(milestones, effectiveTiming);
+      const harvestDate = doyToIsoDate(y, band.doy);
+      const brixDate = addCalendarDays(
+        harvestDate,
+        -SEASON_CALENDAR_RULES.brixCheck.daysBeforeHarvest,
+      );
+
+      tasks.push({
+        templateKey: `brix_check_${slug}`,
+        ...brixCheckText(varietyName),
+        stage: "veraison",
+        dueDate: brixDate,
+        checked: true,
+        relatedActivityType: "health_observation",
+        source: SEASON_CALENDAR_RULES.brixCheck.source,
+        isEstimate: true,
+        variety: varietyName,
+        scheduleMeta: {
+          anchorType: "milestone_gdd",
+          sourceRule: SEASON_CALENDAR_RULES.brixCheck.source,
+        },
+      });
+
       tasks.push({
         templateKey: `harvest_${slug}`,
         ...harvestWindowText(varietyName),
         stage: "harvest",
-        dueDate: doyToIsoDate(y, band.doy),
+        dueDate: harvestDate,
         checked: true,
         relatedActivityType: "harvest",
         source: confirmed
@@ -520,14 +803,25 @@ export function buildLocationBasedSeasonCalendar(input: {
           : `${band.source} (default mid-season until confirmed)`,
         isEstimate: true,
         variety: varietyName,
+        scheduleMeta: {
+          anchorType: "after_task",
+          dependsOnTemplateKey: `brix_check_${slug}`,
+          offsetDays: SEASON_CALENDAR_RULES.brixCheck.daysBeforeHarvest,
+          sourceRule: `${SEASON_CALENDAR_RULES.brixCheck.daysBeforeHarvest} days after Brix check (${varietyName})`,
+        },
       });
     }
   }
 
+  const winterizeBody =
+    coldTenderVarieties.length > 0
+      ? `Hill graft unions (prioritize cold-tender varieties: ${coldTenderVarieties.map((v) => v.name).join(", ")}), blow out drip lines, and put the vineyard to bed after first fall frost.`
+      : "Hill graft unions, blow out drip lines, and put the vineyard to bed after first fall frost.";
+
   tasks.push({
     templateKey: "winterize_hill_up",
     title: "Winterize / hill up",
-    body: "Hill graft unions, blow out drip lines, and put the vineyard to bed after first fall frost.",
+    body: winterizeBody,
     stage: "post_harvest",
     dueDate: winterizeDate,
     checked: true,
@@ -536,7 +830,16 @@ export function buildLocationBasedSeasonCalendar(input: {
       ? SEASON_CALENDAR_RULES.firstFallFrost.source
       : "Fixed fallback (post-harvest winterization)",
     isEstimate: milestones.firstFallFrostDoy === null,
-    variety: null,
+    variety:
+      coldTenderVarieties.length > 0
+        ? coldTenderVarieties.map((v) => v.name).join(", ")
+        : null,
+    scheduleMeta: {
+      anchorType: "weather_rule",
+      sourceRule: milestones.firstFallFrostDoy
+        ? SEASON_CALENDAR_RULES.firstFallFrost.source
+        : "Fixed fallback (post-harvest winterization)",
+    },
   });
 
   return {

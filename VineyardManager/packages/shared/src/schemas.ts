@@ -17,6 +17,11 @@ import {
   WEATHER_ALERT_SEVERITIES,
   WEATHER_ALERT_SOURCES,
   WEATHER_HAZARDS,
+  CALENDAR_STAGES,
+  TASK_SCHEDULE_ANCHOR_TYPES,
+  VARIETY_BUD_BREAK_TIMINGS,
+  VARIETY_HARVEST_TIMINGS,
+  VARIETY_TRAITS,
 } from "./constants.js";
 
 export const MAX_PASSWORD_LENGTH = 72;
@@ -167,8 +172,36 @@ export const varietyCatalogSchema = z
 
 const vineyardVarietyHarvestTagsSchema = z.record(
   z.string().trim().min(1).max(80),
-  z.enum(["early", "mid", "late"]),
+  z.enum(VARIETY_HARVEST_TIMINGS),
 );
+
+export const calendarStageSchema = z.enum(CALENDAR_STAGES);
+export const varietyBudBreakTimingSchema = z.enum(VARIETY_BUD_BREAK_TIMINGS);
+export const varietyTraitSchema = z.enum(VARIETY_TRAITS);
+export const taskScheduleAnchorTypeSchema = z.enum(TASK_SCHEDULE_ANCHOR_TYPES);
+
+export const varietyProfileSchema = z.object({
+  budBreak: varietyBudBreakTimingSchema.optional(),
+  harvest: z.enum(VARIETY_HARVEST_TIMINGS).optional(),
+  traits: z.array(varietyTraitSchema).max(10).optional(),
+});
+
+export const varietyProfilesSchema = z.record(
+  z.string().trim().min(1).max(80),
+  varietyProfileSchema,
+);
+
+export const taskScheduleMetaSchema = z.object({
+  anchorType: taskScheduleAnchorTypeSchema,
+  dependsOnTemplateKey: z.string().trim().min(1).max(120).nullable().optional(),
+  offsetDays: z.number().int().min(-180).max(365).nullable().optional(),
+  cadenceDays: z.number().int().min(1).max(180).nullable().optional(),
+  dateLocked: z.boolean().optional(),
+  originalDueAt: z.string().nullable().optional(),
+  lastAdjustedAt: z.string().nullable().optional(),
+  lastAdjustedReason: z.string().max(400).nullable().optional(),
+  sourceRule: z.string().max(300).nullable().optional(),
+});
 
 export const rowLayoutSchema = z.object({
   version: z.literal(1),
@@ -210,6 +243,7 @@ export const updateVineyardSchema = z
     healthThresholds: healthThresholdsSchema.optional(),
     varietyCatalog: varietyCatalogSchema.optional(),
     varietyHarvestTags: vineyardVarietyHarvestTagsSchema.optional(),
+    varietyProfiles: varietyProfilesSchema.optional(),
   })
   .refine(
     (value) =>
@@ -221,7 +255,8 @@ export const updateVineyardSchema = z
       value.rowLayout !== undefined ||
       value.healthThresholds !== undefined ||
       value.varietyCatalog !== undefined ||
-      value.varietyHarvestTags !== undefined,
+      value.varietyHarvestTags !== undefined ||
+      value.varietyProfiles !== undefined,
     { message: "Enter at least one field" },
   );
 
@@ -299,9 +334,19 @@ export const createTaskSchema = z.object({
     .union([activityTypeSchema, z.literal(""), z.null()])
     .optional()
     .transform((value) => (value ? value : null)),
+  stage: z
+    .union([calendarStageSchema, z.literal(""), z.null()])
+    .optional()
+    .transform((value) => (value ? value : null)),
+  variety: z
+    .union([z.string().trim().max(80), z.null()])
+    .optional()
+    .transform((value) => (value ? value : null)),
 });
 
-export const updateTaskSchema = createTaskSchema.partial();
+export const updateTaskSchema = createTaskSchema.partial().extend({
+  dateLocked: z.boolean().optional(),
+});
 
 const MAX_ACTIVITY_DETAILS_BYTES = 8192;
 
@@ -325,6 +370,10 @@ export const createActivitySchema = z.object({
   performedAt: z.string().optional(),
   details: activityDetailsSchema.default({}),
   source: activitySourceSchema.default("manual"),
+  completeTaskId: z
+    .union([z.string().uuid(), z.literal(""), z.null()])
+    .optional()
+    .transform((value) => (value ? value : null)),
 });
 
 /**

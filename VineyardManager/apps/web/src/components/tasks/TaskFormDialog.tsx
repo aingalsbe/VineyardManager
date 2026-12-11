@@ -8,15 +8,17 @@ import {
   type ActivityType,
   type Row,
   type ScheduledTask,
+  type TaskAdjustment,
   type TaskStatus,
   type TaskType,
 } from "@vineyard/shared";
+import { Lock } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError, createTask, updateTask } from "@/lib/api";
+import { ApiError, createTask, updateTaskWithAdjustments } from "@/lib/api";
 import { rowLabel } from "@/lib/rowLabel";
 
 type FormValues = {
@@ -27,6 +29,7 @@ type FormValues = {
   status: TaskStatus;
   dueAt: string;
   relatedActivityType: string;
+  dateLocked: boolean;
 };
 
 function todayIsoDate(): string {
@@ -45,6 +48,7 @@ function emptyValues(): FormValues {
     status: "pending",
     dueAt: todayIsoDate(),
     relatedActivityType: "",
+    dateLocked: false,
   };
 }
 
@@ -57,6 +61,7 @@ function valuesFromTask(task: ScheduledTask): FormValues {
     status: task.status,
     dueAt: task.dueAt.slice(0, 10),
     relatedActivityType: task.relatedActivityType ?? "",
+    dateLocked: Boolean(task.scheduleMeta?.dateLocked),
   };
 }
 
@@ -86,7 +91,10 @@ export function TaskFormDialog({
   task: ScheduledTask | null;
   open: boolean;
   onClose: () => void;
-  onSaved: () => Promise<void> | void;
+  onSaved: (meta?: {
+    adjustedTasks?: TaskAdjustment[];
+    taskTitle?: string;
+  }) => Promise<void> | void;
 }) {
   const titleId = useId();
   const [values, setValues] = useState<FormValues>(emptyValues);
@@ -143,11 +151,25 @@ export function TaskFormDialog({
     setSaving(true);
     try {
       if (task) {
-        await updateTask(vineyardId, task.id, parsed.data);
+        const dueChanged = values.dueAt !== task.dueAt.slice(0, 10);
+        const wasLocked = Boolean(task.scheduleMeta?.dateLocked);
+        const lockChanged = values.dateLocked !== wasLocked;
+        const result = await updateTaskWithAdjustments(vineyardId, task.id, {
+          ...parsed.data,
+          ...(lockChanged
+            ? { dateLocked: values.dateLocked }
+            : dueChanged
+              ? { dateLocked: true }
+              : {}),
+        });
+        await onSaved({
+          adjustedTasks: result.adjustedTasks,
+          taskTitle: result.task.title,
+        });
       } else {
         await createTask(vineyardId, parsed.data);
+        await onSaved();
       }
-      await onSaved();
       onClose();
     } catch (error) {
       setFormError(
@@ -270,7 +292,16 @@ export function TaskFormDialog({
                 id="task-due"
                 type="date"
                 value={values.dueAt}
-                onChange={(event) => setField("dueAt", event.target.value)}
+                onChange={(event) => {
+                  const nextDate = event.target.value;
+                  setValues((current) => ({
+                    ...current,
+                    dueAt: nextDate,
+                    ...(task && nextDate !== task.dueAt.slice(0, 10)
+                      ? { dateLocked: true }
+                      : {}),
+                  }));
+                }}
               />
             </Field>
             <Field
@@ -295,6 +326,30 @@ export function TaskFormDialog({
               </select>
             </Field>
           </div>
+
+          {task && (task.scheduleMeta || values.dueAt !== task.dueAt.slice(0, 10)) ? (
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-background/50 p-3 text-sm">
+              <input
+                type="checkbox"
+                checked={values.dateLocked}
+                onChange={(event) =>
+                  setField("dateLocked", event.target.checked)
+                }
+                className="mt-0.5 size-4 shrink-0 accent-primary"
+              />
+              <span className="min-w-0">
+                <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                  <Lock className="size-3.5 text-muted" />
+                  Pin this due date
+                </span>
+                <span className="mt-0.5 block text-xs text-muted">
+                  Pinned tasks stay on the date you choose and won’t shift
+                  automatically when earlier tasks complete. Uncheck to let the
+                  schedule adjust this task again.
+                </span>
+              </span>
+            </label>
+          ) : null}
 
           {formError ? (
             <p className="text-sm text-health-red" role="alert">

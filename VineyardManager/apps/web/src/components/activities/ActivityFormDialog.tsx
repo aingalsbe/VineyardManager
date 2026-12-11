@@ -3,19 +3,37 @@ import {
   ACTIVITY_TYPES,
   WATERING_METHODS,
   createActivitySchema,
+  findMatchingOpenTasksForActivity,
+  formatShortMonthDay,
   updateActivitySchema,
   type Activity,
   type ActivityType,
   type Row,
+  type ScheduledTask,
+  type TaskAdjustment,
   type WateringMethod,
 } from "@vineyard/shared";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { CheckSquare } from "lucide-react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useModalFocus } from "@/hooks/useModalFocus";
-import { ApiError, createActivity, updateActivity } from "@/lib/api";
+import {
+  ApiError,
+  createActivityWithMeta,
+  listTasks,
+  updateActivity,
+} from "@/lib/api";
 import { rowLabel } from "@/lib/rowLabel";
 
 type FormValues = {
@@ -80,9 +98,19 @@ function valuesFromActivity(activity: Activity): FormValues {
   };
 }
 
+function formatDayDiff(dayDiff: number): string {
+  if (dayDiff === 0) return "due on this date";
+  if (dayDiff < 0) {
+    const abs = Math.abs(dayDiff);
+    return `${abs} ${abs === 1 ? "day" : "days"} early`;
+  }
+  return `${dayDiff} ${dayDiff === 1 ? "day" : "days"} after due date`;
+}
+
 export function ActivityFormDialog({
   vineyardId,
   rows,
+  timeZone,
   activity,
   presetType,
   presetRowId,
@@ -92,13 +120,17 @@ export function ActivityFormDialog({
 }: {
   vineyardId: string;
   rows: Row[];
+  timeZone?: string;
   /** Present when editing an existing work log entry (F1, D-06). */
   activity?: Activity | null;
   presetType?: ActivityType;
   presetRowId?: string;
   open: boolean;
   onClose: () => void;
-  onSaved: () => Promise<void> | void;
+  onSaved: (meta?: {
+    completedTask?: ScheduledTask | null;
+    adjustedTasks?: TaskAdjustment[];
+  }) => Promise<void> | void;
 }) {
   const titleId = useId();
   const isEditing = Boolean(activity);
@@ -106,6 +138,9 @@ export function ActivityFormDialog({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [openTasks, setOpenTasks] = useState<ScheduledTask[]>([]);
+  const [markTaskComplete, setMarkTaskComplete] = useState(true);
+  const [selectedTaskId, setSelectedTaskId] = useState<string>("");
 
   useEffect(() => {
     if (!open) return;
@@ -121,7 +156,66 @@ export function ActivityFormDialog({
     }
     setFieldErrors({});
     setFormError(null);
+    setMarkTaskComplete(true);
+    setSelectedTaskId("");
   }, [open, activity, presetType, presetRowId]);
+
+  useEffect(() => {
+    if (!open || isEditing) {
+      setOpenTasks([]);
+      return;
+    }
+    const controller = new AbortController();
+    listTasks(vineyardId, controller.signal, { seasonId: "current" })
+      .then((tasks) => {
+        setOpenTasks(
+          tasks.filter(
+            (t) => t.status === "pending" || t.status === "sent",
+          ),
+        );
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setOpenTasks([]);
+      });
+    return () => controller.abort();
+  }, [open, isEditing, vineyardId]);
+
+  const effectiveTimeZone =
+    timeZone ||
+    Intl.DateTimeFormat().resolvedOptions().timeZone ||
+    "America/Chicago";
+
+  const matchingTasks = useMemo(() => {
+    if (isEditing || openTasks.length === 0 || !values.performedAt) return [];
+    return findMatchingOpenTasksForActivity({
+      tasks: openTasks,
+      activityType: values.activityType,
+      rowId: values.scopeType === "row" ? values.rowId || null : null,
+      performedDateIso: values.performedAt,
+      timeZone: effectiveTimeZone,
+      windowDays: 7,
+    });
+  }, [
+    isEditing,
+    openTasks,
+    values.activityType,
+    values.scopeType,
+    values.rowId,
+    values.performedAt,
+    effectiveTimeZone,
+  ]);
+
+  const topMatchId = matchingTasks[0]?.task.id ?? "";
+  useEffect(() => {
+    if (!topMatchId) {
+      setSelectedTaskId("");
+      return;
+    }
+    setSelectedTaskId((current) =>
+      matchingTasks.some((m) => m.task.id === current) ? current : topMatchId,
+    );
+    setMarkTaskComplete(true);
+  }, [topMatchId, matchingTasks]);
 
   const panelRef = useRef<HTMLDivElement>(null);
   useModalFocus(panelRef, open, { onEscape: onClose, busy: saving });
@@ -131,6 +225,11 @@ export function ActivityFormDialog({
   const setField = <K extends keyof FormValues>(key: K, value: FormValues[K]) => {
     setValues((current) => ({ ...current, [key]: value }));
   };
+
+  const activeMatch =
+    matchingTasks.find((m) => m.task.id === selectedTaskId) ??
+    matchingTasks[0] ??
+    null;
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -195,6 +294,9 @@ export function ActivityFormDialog({
       return;
     }
 
+    const completeTaskId =
+      markTaskComplete && activeMatch ? activeMatch.task.id : null;
+
     const parsed = createActivitySchema.safeParse({
       scopeType: values.scopeType,
       scopeId: values.scopeType === "vineyard" ? vineyardId : values.rowId,
@@ -202,6 +304,7 @@ export function ActivityFormDialog({
       performedAt: values.performedAt,
       details,
       source: "manual",
+      completeTaskId,
     });
 
     if (!parsed.success) {
@@ -217,8 +320,11 @@ export function ActivityFormDialog({
     setFieldErrors({});
     setSaving(true);
     try {
-      await createActivity(vineyardId, parsed.data);
-      await onSaved();
+      const result = await createActivityWithMeta(vineyardId, parsed.data);
+      await onSaved({
+        completedTask: result.completedTask,
+        adjustedTasks: result.adjustedTasks,
+      });
       onClose();
     } catch (error) {
       setFormError(
@@ -245,7 +351,7 @@ export function ActivityFormDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="w-full max-w-lg outline-none rounded-xl border border-border bg-card p-6 shadow-lg"
+        className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-lg outline-none"
       >
         <h2 id={titleId} className="text-2xl font-semibold tracking-tight">
           {isEditing ? "Edit work entry" : "Log work"}
@@ -354,6 +460,52 @@ export function ActivityFormDialog({
                   ))}
                 </select>
               </Field>
+            </div>
+          ) : null}
+
+          {!isEditing && activeMatch ? (
+            <div className="rounded-lg border border-primary/30 bg-primary/5 p-3.5">
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={markTaskComplete}
+                  disabled={saving}
+                  onChange={(event) => setMarkTaskComplete(event.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                />
+                <span className="min-w-0">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                    <CheckSquare className="size-4 shrink-0 text-primary" />
+                    Also mark “{activeMatch.task.title}” complete
+                  </span>
+                  <span className="mt-0.5 block text-xs text-muted">
+                    Due {formatShortMonthDay(activeMatch.dueDateIso)} (
+                    {formatDayDiff(activeMatch.dayDiff)}). Any linked follow-up
+                    tasks will adjust automatically.
+                  </span>
+                </span>
+              </label>
+              {matchingTasks.length > 1 && markTaskComplete ? (
+                <div className="mt-2.5 pl-6.5">
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-medium text-muted">
+                      Matching scheduled task
+                    </span>
+                    <select
+                      aria-label="Choose matching task to complete"
+                      className="h-10 w-full rounded-md border border-border bg-card px-2.5 text-sm"
+                      value={activeMatch.task.id}
+                      onChange={(event) => setSelectedTaskId(event.target.value)}
+                    >
+                      {matchingTasks.map((m) => (
+                        <option key={m.task.id} value={m.task.id}>
+                          {m.task.title} (Due {formatShortMonthDay(m.dueDateIso)})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              ) : null}
             </div>
           ) : null}
 

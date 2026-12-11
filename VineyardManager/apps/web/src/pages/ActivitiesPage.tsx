@@ -24,7 +24,12 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useActivities } from "@/hooks/useActivities";
 import { useRoleAccess } from "@/hooks/useRoleAccess";
 import { useVineyardSeasons } from "@/hooks/useVineyardSeasons";
-import { ApiError, deleteActivity, restoreActivity } from "@/lib/api";
+import {
+  ApiError,
+  deleteActivity,
+  restoreActivity,
+  undoScheduleAdjustments,
+} from "@/lib/api";
 import { formatShortDate } from "@/lib/format";
 import { buildVarietyLookup, rowLabel } from "@/lib/rowLabel";
 import {
@@ -358,7 +363,52 @@ export function ActivitiesPage() {
               setDialogOpen(false);
               setEditing(null);
             }}
-            onSaved={() => reload({ silent: true })}
+            onSaved={async (meta) => {
+              const completed = meta?.completedTask;
+              const adjusted = meta?.adjustedTasks ?? [];
+              if (completed && adjusted.length > 0) {
+                const summary = adjusted
+                  .slice(0, 3)
+                  .map(
+                    (a) =>
+                      `${a.title} (${a.deltaDays > 0 ? `+${a.deltaDays}d` : `${a.deltaDays}d`})`,
+                  )
+                  .join(", ");
+                const extra =
+                  adjusted.length > 3 ? ` +${adjusted.length - 3} more` : "";
+                const vid = state.vineyardId;
+                setNotice({
+                  tone: "ok",
+                  text: `Work logged & marked “${completed.title}” complete. Adjusted ${adjusted.length} follow-up ${adjusted.length === 1 ? "task" : "tasks"}: ${summary}${extra}.`,
+                  undo: async () => {
+                    try {
+                      await undoScheduleAdjustments(
+                        vid,
+                        adjusted.map((a) => ({
+                          taskId: a.taskId,
+                          previousDueAt: a.previousDueAt,
+                        })),
+                      );
+                      setNotice({ tone: "ok", text: "Schedule shifts undone." });
+                    } catch (error) {
+                      setNotice({
+                        tone: "error",
+                        text:
+                          error instanceof ApiError
+                            ? error.message
+                            : "Could not undo schedule shifts.",
+                      });
+                    }
+                  },
+                });
+              } else if (completed) {
+                setNotice({
+                  tone: "ok",
+                  text: `Work logged & marked “${completed.title}” complete.`,
+                });
+              }
+              await reload({ silent: true });
+            }}
           />
 
           <ConfirmDialog

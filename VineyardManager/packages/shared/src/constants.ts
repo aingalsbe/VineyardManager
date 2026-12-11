@@ -189,6 +189,59 @@ export const SEASON_STATUSES = ["legacy", "active", "planned", "closed"] as cons
 
 export const VARIETY_HARVEST_TIMINGS = ["early", "mid", "late"] as const;
 
+export const VARIETY_BUD_BREAK_TIMINGS = ["early", "mid", "late"] as const;
+
+export const VARIETY_TRAITS = [
+  "tight_clusters",
+  "high_vigor",
+  "cold_tender",
+] as const;
+
+export const VARIETY_BUD_BREAK_TIMING_LABELS: Record<
+  (typeof VARIETY_BUD_BREAK_TIMINGS)[number],
+  string
+> = {
+  early: "Early",
+  mid: "Mid",
+  late: "Late",
+};
+
+export const VARIETY_TRAIT_LABELS: Record<
+  (typeof VARIETY_TRAITS)[number],
+  string
+> = {
+  tight_clusters: "Tight clusters (bunch-rot watch)",
+  high_vigor: "High vigor (shoot thinning)",
+  cold_tender: "Cold-tender (priority winterize)",
+};
+
+export const VARIETY_TRAIT_SHORT_LABELS: Record<
+  (typeof VARIETY_TRAITS)[number],
+  string
+> = {
+  tight_clusters: "Tight clusters",
+  high_vigor: "High vigor",
+  cold_tender: "Cold-tender",
+};
+
+export const CALENDAR_STAGES = [
+  "dormant",
+  "bud_break",
+  "bloom",
+  "bloom_to_veraison",
+  "veraison",
+  "harvest",
+  "post_harvest",
+] as const;
+
+export const TASK_SCHEDULE_ANCHOR_TYPES = [
+  "milestone_gdd",
+  "after_task",
+  "cadence",
+  "weather_rule",
+  "manual_fixed",
+] as const;
+
 export const API_PREFIX = "/api/v1";
 
 export function formatYield(amount: number, unit: (typeof YIELD_UNITS)[number]): string {

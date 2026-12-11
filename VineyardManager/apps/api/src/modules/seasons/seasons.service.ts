@@ -11,6 +11,7 @@ import {
   localNoonInZone,
   scoreVineyardHealth,
   type ActivityScope,
+  type CalendarStage,
   type CloseSeasonPreview,
   type CloseSeasonResult,
   type CurrentSeasonState,
@@ -23,12 +24,14 @@ import {
   type ReopenSeasonResult,
   type SeasonDto,
   type SeasonStatus,
+  type TaskScheduleMeta,
   type VarietyHarvestTags,
+  type VarietyProfiles,
   type YieldUnit,
 } from "@vineyard/shared";
 import { config } from "../../config.js";
 import { prisma } from "../../db/prisma.js";
-import { serializeSeason } from "../../lib/serialize.js";
+import { parseVarietyProfiles, serializeSeason } from "../../lib/serialize.js";
 import { HttpError } from "../../middleware/error-handler.js";
 import { fetchArchiveDateRange } from "../weather/open-meteo.client.js";
 import {
@@ -901,18 +904,33 @@ function parseVarietyHarvestTags(value: unknown): VarietyHarvestTags {
  * Dormant Pruning is always first; dates are YYYY-MM-DD in the season year.
  */
 export function buildFixedCalendarTasks(year: number): NewSeasonSuggestedTask[] {
-  return ANNUAL_CALENDAR_TEMPLATES.map((template) => ({
-    templateKey: template.templateKey,
-    title: template.title,
-    body: template.body,
-    stage: template.stage,
-    dueDate: annualCalendarDueDate(year, template.month, template.day),
-    checked: true,
-    relatedActivityType: template.relatedActivityType,
-    source: "Fixed calendar fallback",
-    isEstimate: false,
-    variety: null,
-  }));
+  return ANNUAL_CALENDAR_TEMPLATES.map((template) => {
+    let scheduleMeta: TaskScheduleMeta = {
+      anchorType: "manual_fixed",
+      sourceRule: "Fixed calendar fallback",
+    };
+    if (template.templateKey === "spring_feed") {
+      scheduleMeta = {
+        anchorType: "after_task",
+        dependsOnTemplateKey: "dormant_prune",
+        offsetDays: 45,
+        sourceRule: "Fixed calendar fallback (45 days after dormant prune)",
+      };
+    }
+    return {
+      templateKey: template.templateKey,
+      title: template.title,
+      body: template.body,
+      stage: template.stage,
+      dueDate: annualCalendarDueDate(year, template.month, template.day),
+      checked: true,
+      relatedActivityType: template.relatedActivityType,
+      source: "Fixed calendar fallback",
+      isEstimate: false,
+      variety: null,
+      scheduleMeta,
+    };
+  });
 }
 
 /**
@@ -944,7 +962,8 @@ export async function getNewSeasonPreview(
     : state.lastClosedSeason.year + 1;
   const catalog = parseVarietyCatalog(vineyard.varietyCatalog);
   const currentTags = parseVarietyHarvestTags(vineyard.varietyHarvestTags);
-  const varieties = buildVarietySuggestions(catalog, currentTags);
+  const currentProfiles = parseVarietyProfiles(vineyard.varietyProfiles);
+  const varieties = buildVarietySuggestions(catalog, currentTags, currentProfiles);
 
   const fetcher = options.fetchClimateHistory ?? fetchTenYearClimateHistory;
   const historyDays = await fetcher({
@@ -960,6 +979,7 @@ export async function getNewSeasonPreview(
       historyDays,
       varieties: catalog,
       confirmedTags: currentTags,
+      varietyProfiles: currentProfiles,
     });
     if (computed) {
       return {
@@ -994,6 +1014,7 @@ const TEMPLATE_BY_KEY = new Map(
  * Start a New Season while dormant (D2, D3, D-15):
  * - Promotes existing planned season if present (keeping its records) or creates a new active season.
  * - Creates ONLY checked tasks with edited dates in Vineyard.timezone via localNoonInZone.
+ * - Persists stage, variety, and scheduleMeta for adaptive schedule adjustments.
  * - Serializes concurrent submissions via FOR UPDATE lock + partial unique (season_id, template_key).
  */
 export async function createNewSeason(
@@ -1007,8 +1028,12 @@ export async function createNewSeason(
       title?: string;
       body?: string;
       relatedActivityType?: NewSeasonSuggestedTask["relatedActivityType"];
+      stage?: CalendarStage | null;
+      variety?: string | null;
+      scheduleMeta?: TaskScheduleMeta | null;
     }>;
     varietyHarvestTags?: VarietyHarvestTags;
+    varietyProfiles?: VarietyProfiles;
     actorId: string;
     now?: Date;
   },
@@ -1074,15 +1099,33 @@ export async function createNewSeason(
       });
     }
 
-    if (input.varietyHarvestTags) {
+    if (input.varietyHarvestTags || input.varietyProfiles) {
+      const mergedProfiles: VarietyProfiles = {
+        ...parseVarietyProfiles(vineyard.varietyProfiles),
+        ...(input.varietyProfiles ?? {}),
+      };
       const mergedTags: VarietyHarvestTags = {
         ...parseVarietyHarvestTags(vineyard.varietyHarvestTags),
-        ...input.varietyHarvestTags,
+        ...(input.varietyHarvestTags ?? {}),
       };
+      if (input.varietyProfiles) {
+        for (const [name, profile] of Object.entries(input.varietyProfiles)) {
+          if (profile.harvest) mergedTags[name] = profile.harvest;
+        }
+      }
+      if (input.varietyHarvestTags) {
+        for (const [name, timing] of Object.entries(input.varietyHarvestTags)) {
+          mergedProfiles[name] = {
+            ...(mergedProfiles[name] ?? {}),
+            harvest: timing,
+          };
+        }
+      }
       await tx.vineyard.update({
         where: { id: vineyardId },
         data: {
           varietyHarvestTags: mergedTags as unknown as Prisma.InputJsonValue,
+          varietyProfiles: mergedProfiles as unknown as Prisma.InputJsonValue,
         },
       });
     }
@@ -1126,14 +1169,29 @@ export async function createNewSeason(
 
       // D-B: when a client omits title/body, resolve them server-side from the
       // fixed calendar, then from the location calendar definition.
-      const fallback =
-        TEMPLATE_BY_KEY.get(key) ?? resolveLocationTaskDefaults(key, catalog);
+      const fixedTemplate = TEMPLATE_BY_KEY.get(key);
+      const locDefaults = fixedTemplate
+        ? null
+        : resolveLocationTaskDefaults(key, catalog);
+      const fallback = fixedTemplate ?? locDefaults;
       const title = item.title?.trim() || fallback?.title || key;
       const body = item.body ?? fallback?.body ?? "";
       const relatedActivityType =
         item.relatedActivityType !== undefined
           ? item.relatedActivityType
           : (fallback?.relatedActivityType ?? null);
+      const stage = item.stage ?? fallback?.stage ?? null;
+      const variety =
+        item.variety !== undefined
+          ? item.variety
+          : (locDefaults?.variety ?? null);
+      const dueAt = localNoonInZone(item.dueDate, timeZone);
+      const scheduleMeta: TaskScheduleMeta | null = item.scheduleMeta
+        ? {
+            ...item.scheduleMeta,
+            originalDueAt: item.scheduleMeta.originalDueAt ?? dueAt.toISOString(),
+          }
+        : null;
 
       await tx.task.create({
         data: {
@@ -1143,10 +1201,15 @@ export async function createNewSeason(
           type: "maintenance",
           title,
           body,
-          dueAt: localNoonInZone(item.dueDate, timeZone),
+          dueAt,
           status: "pending",
           relatedActivityType,
           templateKey: key,
+          stage,
+          variety,
+          ...(scheduleMeta
+            ? { scheduleMeta: scheduleMeta as unknown as Prisma.InputJsonValue }
+            : {}),
         },
       });
       seenKeys.add(key);

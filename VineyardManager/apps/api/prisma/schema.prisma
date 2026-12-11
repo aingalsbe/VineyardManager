@@ -106,6 +106,7 @@ model Vineyard {
   healthThresholds   Json      @map("health_thresholds")
   varietyCatalog     Json      @default("[]") @map("variety_catalog")
   varietyHarvestTags Json      @default("{}") @map("variety_harvest_tags")
+  varietyProfiles    Json      @default("{}") @map("variety_profiles")
   rowLayout          Json?     @map("row_layout")
   logoPath           String?   @map("logo_path")
   logoContentType    String?   @map("logo_content_type")
@@ -171,6 +172,9 @@ model Task {
   status              TaskStatus    @default(pending)
   relatedActivityType ActivityType? @map("related_activity_type")
   templateKey         String?       @map("template_key")
+  stage               String?
+  variety             String?
+  scheduleMeta        Json?         @map("schedule_meta")
   createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt           DateTime?     @map("deleted_at") @db.Timestamptz(6)

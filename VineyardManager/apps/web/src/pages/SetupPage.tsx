@@ -168,6 +168,7 @@ export function SetupPage() {
             readOnly={!canSetup}
             catalog={current.varietyCatalog}
             harvestTags={current.varietyHarvestTags}
+            varietyProfiles={current.varietyProfiles}
             usedOnRows={
               state.status === "ready"
                 ? state.rows.map((row) => row.variety)
@@ -183,6 +184,12 @@ export function SetupPage() {
             dormant={
               season.state.status === "ready" && season.state.current.dormant
             }
+            onApplied={async () => {
+              await Promise.all([
+                onVineyardSaved(),
+                health.reload({ silent: true }),
+              ]);
+            }}
           />
           <div className="md:col-span-2">
             <HealthThresholdsCard
