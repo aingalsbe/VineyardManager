@@ -13,3 +13,4 @@ export * from "./schedule-adjust.js";
 export * from "./climate-pace.js";
 export * from "./milestones.js";
 export * from "./timeline.js";
+export * from "./assistant.js";

@@ -157,6 +157,14 @@ Out of this slice:
 
 ## Assistant
 
+Shipped:
+
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/vineyards/{vid}/assistant/variety-lookup` | Power user only (`requireSetup`, rate-limited 30/15m). Body `{ variety }`. Queries xAI Responses API (`XAI_API_KEY`, `XAI_MODEL`, default `grok-4-1-fast` with live `web_search`) using the vineyard’s location context, cached 24h in-process. Transparently falls back to the built-in university catalog (or manual empty template) if `XAI_API_KEY` is unset or xAI is unavailable. Returns `{ data: VarietyLookupResult }` for user review before saving to `Vineyard.varietyProfiles`. |
+
+Out of this slice:
+
 | Method | Path | Description |
 | --- | --- | --- |
 | POST | `/vineyards/{vid}/assistant/analyze` | State → suggestions / rationale |

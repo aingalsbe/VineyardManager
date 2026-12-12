@@ -11,6 +11,10 @@ export interface VarietyProfile {
   budBreak?: VarietyBudBreakTiming;
   harvest?: VarietyHarvestTiming;
   traits?: VarietyTrait[];
+  /** Optional short viticulture note confirmed by the grower. */
+  notes?: string;
+  /** Optional attribution for how the profile was populated (e.g. university extension or xAI web lookup). */
+  source?: string;
 }
 
 export type VarietyProfiles = Record<string, VarietyProfile>;

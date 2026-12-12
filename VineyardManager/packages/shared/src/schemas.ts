@@ -184,6 +184,8 @@ export const varietyProfileSchema = z.object({
   budBreak: varietyBudBreakTimingSchema.optional(),
   harvest: z.enum(VARIETY_HARVEST_TIMINGS).optional(),
   traits: z.array(varietyTraitSchema).max(10).optional(),
+  notes: z.string().trim().max(500).optional(),
+  source: z.string().trim().max(200).optional(),
 });
 
 export const varietyProfilesSchema = z.record(

@@ -84,4 +84,17 @@ export const config = {
       process.env.SEASON_SUMMARY_MAIL_WORKER_ENABLED ??
       (isTest ? "false" : "true")
     ).toLowerCase() !== "false",
+  /** Optional xAI API key for live grape variety web research (modules/assistant). When unset, falls back to built-in university catalog. */
+  xaiApiKey: process.env.XAI_API_KEY?.trim() || "",
+  xaiModel: process.env.XAI_MODEL?.trim() || "grok-4-1-fast",
+  xaiBaseUrl: (process.env.XAI_BASE_URL?.trim() || "https://api.x.ai/v1").replace(
+    /\/+$/,
+    "",
+  ),
+  xaiTimeoutMs: (() => {
+    const parsed = Number(process.env.XAI_TIMEOUT_MS);
+    return Number.isInteger(parsed) && parsed >= 1000 && parsed <= 60_000
+      ? parsed
+      : 25_000;
+  })(),
 };
