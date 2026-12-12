@@ -4,6 +4,15 @@ All notable changes to Vineyard Manager are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] — 2026-12-11
+
+Live grape variety research & confirmation modal backed by xAI (`modules/assistant`) with built-in university catalog fallback ([PR #9](https://github.com/aingalsbe/VineyardManager/pull/9)).
+
+### Added
+- **Assistant variety lookup API (`POST /api/v1/vineyards/:vid/assistant/variety-lookup`):** Power User endpoint (`requireSetup`, rate-limited 30/15m) calling xAI Responses API (`grok-4-1-fast` with live `web_search`, configured via optional `XAI_API_KEY` / `XAI_MODEL`) using the vineyard's location/climate context, cached 24 hours per `(variety, location)`, with transparent fallback to the built-in university catalog or editable manual entry when `XAI_API_KEY` is unset or unavailable.
+- **Interactive confirmation modal (`VarietyLookupDialog`) & `Look up & add`:** Replaced instant-save **Use suggested** with **Look up variety** on every grape in Setup → Varieties & phenology plus **Look up & add** for new grapes. Shows editable Bud break, Harvest window, Growth traits, and Growing note, clickable source citations, and a live preview of unlocked season schedule tasks before saving.
+- **Saved growing notes & post-save schedule shortcut:** Stores optional `notes` and `source` inside `Vineyard.varietyProfiles` (JSONB, no database migration required), renders confirmed growing notes inline in Setup, and offers a 1-click **Review schedule updates** button to open Schedule Builder when a season is active.
+
 ## [1.3.0] — 2026-12-11
 
 Adaptive Season Timelines (First Bud to Last Harvest): variety-aware schedule building, automatic completion sliding with Undo, live YTD weather/GDD pace & prevailing weather suggestions, observed phenology milestones, visual Season Timeline UI, and Weekly Digest schedule updates ([PR #5](https://github.com/aingalsbe/VineyardManager/pull/5), [PR #6](https://github.com/aingalsbe/VineyardManager/pull/6), [PR #7](https://github.com/aingalsbe/VineyardManager/pull/7), [PR #8](https://github.com/aingalsbe/VineyardManager/pull/8)).
