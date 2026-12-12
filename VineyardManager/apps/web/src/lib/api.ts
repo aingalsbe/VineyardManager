@@ -35,6 +35,7 @@ import {
   type UndoAdjustmentItem,
   type UndoAdjustmentsResult,
   type VarietyHarvestTags,
+  type VarietyLookupResult,
   type VarietyProfiles,
   type RowLayout,
   type HealthThresholds,
@@ -1015,6 +1016,22 @@ export async function createNewSeason(
     {
       method: "POST",
       body: JSON.stringify(payload),
+    },
+  );
+  return body.data;
+}
+
+export async function lookupVarietyProfile(
+  vineyardId: string,
+  variety: string,
+  signal?: AbortSignal,
+): Promise<VarietyLookupResult> {
+  const body = await apiJson<{ data: VarietyLookupResult }>(
+    `/vineyards/${vineyardId}/assistant/variety-lookup`,
+    {
+      method: "POST",
+      body: JSON.stringify({ variety }),
+      signal,
     },
   );
   return body.data;

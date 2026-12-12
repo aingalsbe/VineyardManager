@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { formatRowLength, type Vineyard } from "@vineyard/shared";
 import { EmptyState } from "@/components/EmptyState";
@@ -25,10 +26,13 @@ export function SetupPage() {
   const { state, reload } = useVineyardRows();
   const health = useVineyardHealth();
   const season = useCurrentSeason();
+  const [scheduleBuilderNonce, setScheduleBuilderNonce] = useState(0);
   const stats =
     state.status === "ready" ? summarizeRows(state.rows) : null;
   const current: Vineyard | null =
     state.status === "ready" ? state.vineyard : vineyard;
+  const isDormant =
+    season.state.status === "ready" && season.state.current.dormant;
 
   async function onVineyardSaved() {
     await reloadVineyard();
@@ -174,6 +178,10 @@ export function SetupPage() {
                 ? state.rows.map((row) => row.variety)
                 : []
             }
+            hasActiveSeason={!isDormant}
+            onOpenScheduleBuilder={() =>
+              setScheduleBuilderNonce((prev) => prev + 1)
+            }
             onSaved={onVineyardSaved}
           />
           <CalendarSeedCard
@@ -181,9 +189,8 @@ export function SetupPage() {
             address={current.address}
             timezone={current.timezone}
             readOnly={!canSetup}
-            dormant={
-              season.state.status === "ready" && season.state.current.dormant
-            }
+            dormant={isDormant}
+            openBuilderNonce={scheduleBuilderNonce}
             onApplied={async () => {
               await Promise.all([
                 onVineyardSaved(),

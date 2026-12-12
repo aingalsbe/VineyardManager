@@ -6,10 +6,8 @@ import helmet from "helmet";
 import { API_PREFIX } from "@vineyard/shared";
 import { config } from "./config.js";
 import { errorHandler } from "./middleware/error-handler.js";
-import {
-  activitiesRouter,
-  vineyardActivitiesRouter,
-} from "./modules/activities/activities.router.js";
+import { vineyardActivitiesRouter, activitiesRouter } from "./modules/activities/activities.router.js";
+import { vineyardAssistantRouter } from "./modules/assistant/assistant.router.js";
 import { authRouter, publicAuthRouter } from "./modules/auth/auth.router.js";
 import {
   requireAuth,
@@ -103,6 +101,14 @@ export function createApp(options: CreateAppOptions = {}) {
       }),
     );
     app.use(
+      `${API_PREFIX}/vineyards/:vineyardId/assistant`,
+      makeRateLimiter({
+        windowMs: 15 * 60 * 1000,
+        limit: 30,
+        message: "Too many variety lookups. Try again in a few minutes.",
+      }),
+    );
+    app.use(
       API_PREFIX,
       makeRateLimiter({
         windowMs: 60 * 1000,
@@ -117,6 +123,7 @@ export function createApp(options: CreateAppOptions = {}) {
   app.use(`${API_PREFIX}/auth`, authRouter);
   app.use(`${API_PREFIX}/harvests`, harvestsRouter);
   app.use(`${API_PREFIX}/activities`, activitiesRouter);
+  app.use(`${API_PREFIX}/vineyards/:vineyardId/assistant`, vineyardAssistantRouter);
   app.use(`${API_PREFIX}/vineyards/:vineyardId/health`, vineyardHealthRouter);
   app.use(`${API_PREFIX}/vineyards/:vineyardId/metrics`, vineyardMetricsRouter);
   app.use(`${API_PREFIX}/vineyards/:vineyardId/activities`, vineyardActivitiesRouter);

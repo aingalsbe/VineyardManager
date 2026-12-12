@@ -6,7 +6,6 @@ import {
   VARIETY_HARVEST_TIMING_LABELS,
   VARIETY_TRAITS,
   VARIETY_TRAIT_SHORT_LABELS,
-  suggestVarietyProfile,
   type VarietyBudBreakTiming,
   type VarietyHarvestTags,
   type VarietyHarvestTiming,
@@ -14,28 +13,13 @@ import {
   type VarietyProfiles,
   type VarietyTrait,
 } from "@vineyard/shared";
-import { Sparkles } from "lucide-react";
+import { CalendarClock, Sparkles } from "lucide-react";
+import { VarietyLookupDialog } from "@/components/setup/VarietyLookupDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, updateVineyard } from "@/lib/api";
-
-function profilesMatchSuggestion(
-  current: VarietyProfile,
-  suggested: {
-    budBreak: VarietyBudBreakTiming;
-    harvest: VarietyHarvestTiming;
-    traits: VarietyTrait[];
-  },
-): boolean {
-  if (current.budBreak !== suggested.budBreak) return false;
-  if (current.harvest !== suggested.harvest) return false;
-  const curTraits = [...(current.traits ?? [])].sort();
-  const sugTraits = [...suggested.traits].sort();
-  if (curTraits.length !== sugTraits.length) return false;
-  return curTraits.every((t, i) => t === sugTraits[i]);
-}
 
 export function VarietyCatalogCard({
   vineyardId,
@@ -44,6 +28,8 @@ export function VarietyCatalogCard({
   varietyProfiles = {},
   usedOnRows,
   onSaved,
+  hasActiveSeason = false,
+  onOpenScheduleBuilder,
   readOnly = false,
 }: {
   vineyardId: string;
@@ -52,11 +38,19 @@ export function VarietyCatalogCard({
   varietyProfiles?: VarietyProfiles;
   usedOnRows: string[];
   onSaved: () => Promise<void> | void;
+  hasActiveSeason?: boolean;
+  onOpenScheduleBuilder?: () => void;
   readOnly?: boolean;
 }) {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const [lookupTarget, setLookupTarget] = useState<{
+    variety: string;
+    isNew: boolean;
+  } | null>(null);
+
   const used = new Set(usedOnRows.map((item) => item.trim().toLowerCase()));
 
   function effectiveProfile(entry: string): VarietyProfile {
@@ -66,6 +60,8 @@ export function VarietyCatalogCard({
       ...(saved?.budBreak ? { budBreak: saved.budBreak } : {}),
       ...(harvest ? { harvest } : {}),
       ...(saved?.traits ? { traits: saved.traits } : {}),
+      ...(saved?.notes ? { notes: saved.notes } : {}),
+      ...(saved?.source ? { source: saved.source } : {}),
     };
   }
 
@@ -97,9 +93,33 @@ export function VarietyCatalogCard({
       setError(
         err instanceof ApiError ? err.message : "Could not save varieties",
       );
+      throw err;
     } finally {
       setSaving(false);
     }
+  }
+
+  function buildNextProfiles(
+    varietyName: string,
+    nextEntry: VarietyProfile,
+  ): VarietyProfiles {
+    const nextProfiles: VarietyProfiles = { ...varietyProfiles };
+    for (const key of catalog) {
+      if (!nextProfiles[key] && harvestTags[key]) {
+        nextProfiles[key] = { harvest: harvestTags[key] };
+      }
+    }
+    if (
+      !nextEntry.budBreak &&
+      !nextEntry.harvest &&
+      (!nextEntry.traits || nextEntry.traits.length === 0) &&
+      !nextEntry.notes
+    ) {
+      delete nextProfiles[varietyName];
+    } else {
+      nextProfiles[varietyName] = nextEntry;
+    }
+    return nextProfiles;
   }
 
   async function persistProfile(
@@ -108,6 +128,8 @@ export function VarietyCatalogCard({
       budBreak: VarietyBudBreakTiming | "";
       harvest: VarietyHarvestTiming | "";
       traits: VarietyTrait[];
+      notes: string;
+      source: string;
     }>,
   ) {
     const current = effectiveProfile(varietyName);
@@ -118,28 +140,23 @@ export function VarietyCatalogCard({
       patch.harvest !== undefined ? patch.harvest : (current.harvest ?? "");
     const nextTraits =
       patch.traits !== undefined ? patch.traits : (current.traits ?? []);
+    const nextNotes =
+      patch.notes !== undefined ? patch.notes.trim() : (current.notes ?? "");
+    const nextSource =
+      patch.source !== undefined ? patch.source.trim() : (current.source ?? "");
 
     if (nextBud) nextEntry.budBreak = nextBud;
     if (nextHarvest) nextEntry.harvest = nextHarvest;
     if (nextTraits.length > 0) nextEntry.traits = nextTraits;
+    if (nextNotes) nextEntry.notes = nextNotes;
+    if (nextSource) nextEntry.source = nextSource;
 
-    const nextProfiles: VarietyProfiles = { ...varietyProfiles };
-    for (const key of catalog) {
-      if (!nextProfiles[key] && harvestTags[key]) {
-        nextProfiles[key] = { harvest: harvestTags[key] };
-      }
+    const nextProfiles = buildNextProfiles(varietyName, nextEntry);
+    try {
+      await persist(catalog, nextProfiles);
+    } catch {
+      // error already set in persist()
     }
-    if (
-      !nextEntry.budBreak &&
-      !nextEntry.harvest &&
-      (!nextEntry.traits || nextEntry.traits.length === 0)
-    ) {
-      delete nextProfiles[varietyName];
-    } else {
-      nextProfiles[varietyName] = nextEntry;
-    }
-
-    await persist(catalog, nextProfiles);
   }
 
   async function toggleTrait(varietyName: string, trait: VarietyTrait) {
@@ -151,23 +168,59 @@ export function VarietyCatalogCard({
     await persistProfile(varietyName, { traits: nextTraits });
   }
 
-  async function onAdd(event: FormEvent) {
-    event.preventDefault();
+  function validateNewVarietyName(): string | null {
     const trimmed = name.trim();
     if (!trimmed) {
       setError("Enter a variety");
-      return;
+      return null;
     }
     const exists = catalog.some(
       (item) => item.toLowerCase() === trimmed.toLowerCase(),
     );
     if (exists) {
       setError("That variety is already on the list");
-      return;
+      return null;
     }
+    setError(null);
+    return trimmed;
+  }
+
+  async function onAdd(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = validateNewVarietyName();
+    if (!trimmed) return;
     setName("");
-    // E4: Adding a variety never auto-saves suggested phenology profiles.
-    await persist([...catalog, trimmed].sort((a, b) => a.localeCompare(b)));
+    try {
+      // E4: Adding a variety directly never auto-saves suggested phenology profiles.
+      await persist([...catalog, trimmed].sort((a, b) => a.localeCompare(b)));
+    } catch {
+      // error already set
+    }
+  }
+
+  function onLookupAndAdd() {
+    const trimmed = validateNewVarietyName();
+    if (!trimmed) return;
+    setSavedBanner(null);
+    setLookupTarget({ variety: trimmed, isNew: true });
+  }
+
+  async function onConfirmLookup(confirmedProfile: VarietyProfile) {
+    if (!lookupTarget) return;
+    const targetName = lookupTarget.variety;
+    const nextCatalog = lookupTarget.isNew
+      ? [...catalog, targetName].sort((a, b) => a.localeCompare(b))
+      : catalog;
+    const nextProfiles = buildNextProfiles(targetName, confirmedProfile);
+    await persist(nextCatalog, nextProfiles);
+    if (lookupTarget.isNew) {
+      setName("");
+    }
+    setSavedBanner(
+      lookupTarget.isNew
+        ? `Added “${targetName}” with its confirmed profile.`
+        : `Saved confirmed profile for “${targetName}”.`,
+    );
   }
 
   async function onRemove(entry: string) {
@@ -177,10 +230,14 @@ export function VarietyCatalogCard({
     }
     const nextProfiles: VarietyProfiles = { ...varietyProfiles };
     delete nextProfiles[entry];
-    await persist(
-      catalog.filter((item) => item !== entry),
-      nextProfiles,
-    );
+    try {
+      await persist(
+        catalog.filter((item) => item !== entry),
+        nextProfiles,
+      );
+    } catch {
+      // error already set
+    }
   }
 
   return (
@@ -188,23 +245,53 @@ export function VarietyCatalogCard({
       <p className="text-sm font-medium text-primary">Varieties & phenology</p>
       <CardTitle className="mt-1">Grapes you grow</CardTitle>
       <CardDescription>
-        Confirm bud break, harvest window, and growth traits for each grape.
-        Your season schedule adds variety-specific tasks only where biology
-        diverges (early-bud frost watch, shoot thinning, bunch-rot airflow, and
-        Brix/harvest dates).
+        Look up or set bud break, harvest window, and growth traits for each
+        grape. Your season schedule adds variety-specific tasks only where
+        biology diverges (early-bud frost watch, shoot thinning, bunch-rot
+        airflow, and Brix/harvest dates).
       </CardDescription>
 
+      {savedBanner ? (
+        <div
+          role="status"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-700/30 bg-emerald-50/70 px-3.5 py-2.5 text-sm text-emerald-950"
+        >
+          <span>{savedBanner}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            {hasActiveSeason && onOpenScheduleBuilder ? (
+              <Button
+                type="button"
+                size="smTouch"
+                variant="outline"
+                onClick={() => {
+                  setSavedBanner(null);
+                  onOpenScheduleBuilder();
+                }}
+              >
+                <CalendarClock className="mr-1.5 size-3.5 text-primary" />
+                Review schedule updates
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              size="smTouch"
+              variant="ghost"
+              onClick={() => setSavedBanner(null)}
+            >
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       {catalog.length === 0 ? (
-        <p className="mt-3 text-muted">No varieties yet. Add Norton, Chardonel, …</p>
+        <p className="mt-3 text-muted">
+          No varieties yet. Add Norton, Chardonel, …
+        </p>
       ) : (
         <ul className="mt-4 space-y-3">
           {catalog.map((entry) => {
             const current = effectiveProfile(entry);
-            const suggestion = suggestVarietyProfile(entry);
-            const showSuggestionBtn =
-              !readOnly &&
-              suggestion !== null &&
-              !profilesMatchSuggestion(current, suggestion);
 
             return (
               <li
@@ -216,50 +303,33 @@ export function VarietyCatalogCard({
                     <span className="text-base font-semibold text-foreground">
                       {entry}
                     </span>
-                    {suggestion && !profilesMatchSuggestion(current, suggestion) ? (
-                      <p className="mt-0.5 text-xs text-muted">
-                        Suggested:{" "}
-                        {VARIETY_BUD_BREAK_TIMING_LABELS[suggestion.budBreak]} bud
-                        break · {VARIETY_HARVEST_TIMING_LABELS[suggestion.harvest]}{" "}
-                        harvest
-                        {suggestion.traits.length > 0
-                          ? ` · ${suggestion.traits
-                              .map((t) => VARIETY_TRAIT_SHORT_LABELS[t])
-                              .join(", ")}`
-                          : ""}{" "}
-                        ({suggestion.source})
-                      </p>
-                    ) : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {showSuggestionBtn && suggestion ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="smTouch"
-                        disabled={saving}
-                        onClick={() =>
-                          void persistProfile(entry, {
-                            budBreak: suggestion.budBreak,
-                            harvest: suggestion.harvest,
-                            traits: [...suggestion.traits],
-                          })
-                        }
-                      >
-                        <Sparkles className="mr-1.5 size-3.5 text-primary" />
-                        Use suggested
-                      </Button>
-                    ) : null}
                     {readOnly ? null : (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="smTouch"
-                        disabled={saving}
-                        onClick={() => void onRemove(entry)}
-                      >
-                        Remove
-                      </Button>
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="smTouch"
+                          disabled={saving}
+                          onClick={() => {
+                            setError(null);
+                            setLookupTarget({ variety: entry, isNew: false });
+                          }}
+                        >
+                          <Sparkles className="mr-1.5 size-3.5 text-primary" />
+                          Look up variety
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="smTouch"
+                          disabled={saving}
+                          onClick={() => void onRemove(entry)}
+                        >
+                          Remove
+                        </Button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -344,6 +414,17 @@ export function VarietyCatalogCard({
                     })}
                   </div>
                 </div>
+
+                {current.notes ? (
+                  <p className="mt-2.5 rounded-md border border-border/70 bg-card px-2.5 py-2 text-xs text-muted">
+                    <span className="text-foreground">{current.notes}</span>
+                    {current.source ? (
+                      <span className="mt-1 block text-[11px] text-muted">
+                        Source: {current.source}
+                      </span>
+                    ) : null}
+                  </p>
+                ) : null}
               </li>
             );
           })}
@@ -371,8 +452,16 @@ export function VarietyCatalogCard({
               disabled={saving}
             />
           </div>
-          <Button type="submit" disabled={saving}>
+          <Button type="submit" variant="outline" disabled={saving}>
             Add
+          </Button>
+          <Button
+            type="button"
+            disabled={saving}
+            onClick={onLookupAndAdd}
+          >
+            <Sparkles className="mr-1.5 size-4" />
+            Look up & add
           </Button>
         </form>
       )}
@@ -381,6 +470,20 @@ export function VarietyCatalogCard({
           {error}
         </p>
       ) : null}
+
+      <VarietyLookupDialog
+        vineyardId={vineyardId}
+        variety={lookupTarget?.variety ?? ""}
+        existingProfile={
+          lookupTarget && !lookupTarget.isNew
+            ? effectiveProfile(lookupTarget.variety)
+            : null
+        }
+        isNewVariety={Boolean(lookupTarget?.isNew)}
+        open={Boolean(lookupTarget)}
+        onClose={() => setLookupTarget(null)}
+        onConfirm={onConfirmLookup}
+      />
     </Card>
   );
 }

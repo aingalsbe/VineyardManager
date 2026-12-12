@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ApplyScheduleResult } from "@vineyard/shared";
 import { CalendarClock } from "lucide-react";
 import { ScheduleBuilderDialog } from "@/components/setup/ScheduleBuilderDialog";
@@ -12,6 +12,7 @@ export function CalendarSeedCard({
   timezone,
   readOnly = false,
   dormant = false,
+  openBuilderNonce = 0,
   onApplied,
 }: {
   vineyardId: string;
@@ -19,10 +20,18 @@ export function CalendarSeedCard({
   timezone: string;
   readOnly?: boolean;
   dormant?: boolean;
+  /** Increment to open ScheduleBuilderDialog programmatically (e.g. after confirming a variety profile). */
+  openBuilderNonce?: number;
   onApplied?: () => Promise<void> | void;
 }) {
   const [builderOpen, setBuilderOpen] = useState(false);
   const [result, setResult] = useState<ApplyScheduleResult | null>(null);
+
+  useEffect(() => {
+    if (openBuilderNonce > 0 && !readOnly && !dormant) {
+      setBuilderOpen(true);
+    }
+  }, [openBuilderNonce, readOnly, dormant]);
 
   async function handleApplied(next: ApplyScheduleResult) {
     setResult(next);
