@@ -7,6 +7,7 @@ import {
   Map,
   Menu,
   MoreHorizontal,
+  CircleHelp,
   Settings2,
   SlidersHorizontal,
   X,
@@ -43,6 +44,7 @@ const navItems = [
 
 const secondaryNav = [
   { to: "/settings", label: "Settings", icon: SlidersHorizontal },
+  { to: "/setup#user-guide", label: "Help", icon: CircleHelp },
 ] as const;
 
 const bottomNavItems = [
@@ -74,14 +76,23 @@ function NavItem({
   icon: typeof LayoutDashboard;
   end?: boolean;
 }) {
+  const location = useLocation();
+  const [path, hash] = to.split("#");
+  const isActive = hash
+    ? location.pathname === path && location.hash === `#${hash}`
+    : path === "/setup"
+      ? location.pathname === "/setup" && location.hash !== "#user-guide"
+      : undefined;
+
   return (
     <NavLink
       to={to}
       end={end}
-      className={({ isActive }) =>
+      aria-current={isActive === undefined ? undefined : isActive ? "page" : false}
+      className={({ isActive: routeActive }) =>
         cn(
           "flex min-h-11 items-center gap-3 rounded-md px-3 text-base font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card",
-          isActive
+          (isActive ?? routeActive)
             ? "bg-primary text-primary-foreground"
             : "text-foreground hover:bg-background",
         )

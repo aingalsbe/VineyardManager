@@ -6,9 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [1.4.0] — 2026-12-23
 
-Configurable rain-check threshold, rain-logged watering labels, timely weather / frost alert emails, an installable PWA with phone bottom nav, one-tap row quick actions, and field photo notes on work logs.
+Configurable rain-check threshold, rain-logged watering labels, timely weather / frost alert emails, an installable PWA with phone bottom nav, one-tap row quick actions, field photo notes on work logs, and an in-app user guide.
 
 ### Added
+- **In-app User Guide & Quick FAQ (Slice F):** Setup shows a readable guide for every role, collapsible FAQs, a Help link in the account menu, and a Download PDF button for the bundled user guide. The in-app copy covers v1.4.0 phone install, row actions, photo notes, rain threshold, and weather alerts.
 - **Field photo notes on work logs (Slice C):** Attach one PNG/JPEG/WebP photo to any activity. Photos are resized in the browser, stored under `uploads/activities/<id>/`, shown as a thumbnail with a full-size view, and kept on disk when a log is soft-deleted. No map underlay and no leaf/AI analysis.
 - **One-tap row quick-action sheet (Slice B):** Tapping a Dashboard map row opens a phone bottom sheet (centered dialog on desktop) with Log Work, Log Harvest, Complete Due Task, and Record Milestone, prefilled for that row and variety. Complete Due Task lists the row's open tasks plus matching vineyard-wide tasks. Viewers stay read-only.
 - **Installable PWA, phone bottom nav & 44px touch targets (Slice A):** Web app manifest, iOS home-screen tags, 192/512/maskable/apple-touch icons, and a service worker that caches only hashed `/assets/*` plus the app shell (network-first navigations; `/api/*` never cached). Phones get a bottom nav (`Dashboard`, `Tasks`, `Log Work`, `Harvests`, `More`) with safe-area padding. Remaining sub-44px mobile targets (Sign out, Metrics toggles, map zoom, Setup chips) are bumped to 44px.
