@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { CalendarSeedCard } from "@/components/setup/CalendarSeedCard";
 import { HealthThresholdsCard } from "@/components/setup/HealthThresholdsCard";
 import { RainThresholdCard } from "@/components/setup/RainThresholdCard";
+import { UserGuideCard } from "@/components/setup/UserGuideCard";
 import { PeopleCard } from "@/components/setup/PeopleCard";
 import { SeasonCard } from "@/components/setup/SeasonCard";
 import { VarietyCatalogCard } from "@/components/setup/VarietyCatalogCard";
@@ -52,6 +53,8 @@ export function SetupPage() {
           Only a power user can change vineyard setup.
         </p>
       )}
+
+      <UserGuideCard />
 
       {state.status === "loading" ? (
         <div className="mb-6 grid gap-4 sm:grid-cols-3" aria-busy="true">
