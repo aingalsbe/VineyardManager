@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { CalendarSeedCard } from "@/components/setup/CalendarSeedCard";
 import { HealthThresholdsCard } from "@/components/setup/HealthThresholdsCard";
+import { RainThresholdCard } from "@/components/setup/RainThresholdCard";
 import { PeopleCard } from "@/components/setup/PeopleCard";
 import { SeasonCard } from "@/components/setup/SeasonCard";
 import { VarietyCatalogCard } from "@/components/setup/VarietyCatalogCard";
@@ -197,6 +198,12 @@ export function SetupPage() {
                 health.reload({ silent: true }),
               ]);
             }}
+          />
+          <RainThresholdCard
+            vineyardId={current.id}
+            rainThresholdInches={current.rainThresholdInches ?? 0.5}
+            readOnly={!canSetup}
+            onSaved={onVineyardSaved}
           />
           <div className="md:col-span-2">
             <HealthThresholdsCard

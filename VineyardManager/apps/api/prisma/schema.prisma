@@ -76,6 +76,7 @@ model User {
   assignedTasks      Task[]
   passwordResets     PasswordReset[]
   digestLogs         DigestLog[]
+  alertLogs          AlertLog[]
   seasonSummaryMails SeasonSummaryMail[]
 
   @@map("users")
@@ -104,6 +105,8 @@ model Vineyard {
   lng                Decimal?  @db.Decimal(9, 6)
   timezone           String
   healthThresholds   Json      @map("health_thresholds")
+  /// Daily rain-check auto-watering threshold in inches (default 0.50).
+  rainThresholdInches Decimal  @default(0.50) @map("rain_threshold_inches") @db.Decimal(4, 2)
   varietyCatalog     Json      @default("[]") @map("variety_catalog")
   varietyHarvestTags Json      @default("{}") @map("variety_harvest_tags")
   varietyProfiles    Json      @default("{}") @map("variety_profiles")
@@ -121,6 +124,7 @@ model Vineyard {
   activities Activity[]
   seasons    Season[]
   digestLogs DigestLog[]
+  alertLogs  AlertLog[]
 
   @@index([ownerId])
   @@map("vineyards")
@@ -281,6 +285,48 @@ model DigestLog {
   @@index([vineyardId, weekStart])
   @@index([userId])
   @@map("digest_logs")
+}
+
+enum AlertLogKind {
+  scheduled
+  test
+}
+
+enum AlertLogStatus {
+  sent
+  failed
+  skipped
+}
+
+/// One row per weather-alert delivery attempt (scheduled or test).
+/// A partial unique index (raw SQL in the alert_logs migration) allows only
+/// ONE scheduled row per (vineyard, user, category, eventKey):
+///   CREATE UNIQUE INDEX alert_logs_scheduled_once
+///     ON alert_logs (vineyard_id, user_id, category, event_key) WHERE kind = 'scheduled';
+/// Prisma 6 cannot express partial indexes. If a future `migrate dev` proposes
+/// DROP INDEX "alert_logs_scheduled_once" (or digest/tasks/seasons partial indexes),
+/// delete that line from the new migration.
+model AlertLog {
+  id                String         @id @default(uuid()) @db.Uuid
+  vineyardId        String         @map("vineyard_id") @db.Uuid
+  userId            String?        @map("user_id") @db.Uuid
+  recipientEmail    String         @map("recipient_email")
+  category          String
+  eventKey          String         @map("event_key")
+  severity          String
+  kind              AlertLogKind
+  status            AlertLogStatus
+  error             String?
+  providerMessageId String?        @map("provider_message_id")
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  sentAt            DateTime?      @map("sent_at") @db.Timestamptz(6)
+
+  vineyard Vineyard @relation(fields: [vineyardId], references: [id], onDelete: Restrict)
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([vineyardId, category, createdAt])
+  @@index([userId, category, sentAt])
+  @@map("alert_logs")
 }
 
 enum SeasonStatus {

@@ -13,6 +13,7 @@ const DEFAULT_NOTIFICATION_PREFS = {
   pushEnabled: true,
   frequency: "weekly" as const,
   weeklyDigest: true,
+  weatherAlerts: true,
 };
 
 const UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";

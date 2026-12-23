@@ -90,6 +90,7 @@ try {
             pushEnabled: true,
             frequency: "weekly",
             weeklyDigest: true,
+            weatherAlerts: true,
           },
         },
         select: { id: true },

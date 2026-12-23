@@ -213,8 +213,11 @@ export async function getCurrentSeasonState(
     automations: {
       weatherRainCheckActive: inActiveSeason && config.weatherCronEnabled,
       weeklyDigestActive: inActiveSeason && config.digestCronEnabled,
+      weatherAlertsActive:
+        inActiveSeason && config.weatherCronEnabled && config.alertCronEnabled,
       weatherCronEnabled: config.weatherCronEnabled,
       digestCronEnabled: config.digestCronEnabled,
+      alertCronEnabled: config.alertCronEnabled,
     },
   };
 }

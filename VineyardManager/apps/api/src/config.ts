@@ -68,6 +68,20 @@ export const config = {
   weatherCronEnabled: (process.env.WEATHER_CRON_ENABLED ?? "true").toLowerCase() !== "false",
   /** Weekly digest cron (Mon 6:30 AM America/Chicago; runs only during an active season). Set DIGEST_CRON_ENABLED=false to disable. */
   digestCronEnabled: (process.env.DIGEST_CRON_ENABLED ?? "true").toLowerCase() !== "false",
+  /**
+   * Weather / frost alert emails after the daily rain check + climate pace refresh.
+   * Defaults OFF so production stays safe until explicitly enabled.
+   * Also requires WEATHER_CRON_ENABLED and an active season.
+   */
+  alertCronEnabled: (process.env.ALERT_CRON_ENABLED ?? "false").toLowerCase() === "true",
+  /**
+   * Alert email mode: "test" (default) sends only to DIGEST_TEST_RECIPIENTS;
+   * "live" sends to opted-in Managers & Power Users.
+   */
+  alertMailMode:
+    (process.env.ALERT_MAIL_MODE ?? "test").trim().toLowerCase() === "live"
+      ? ("live" as const)
+      : ("test" as const),
   /** Allowlist for POST /digest/send-test (lowercased). Empty = nobody. */
   digestTestRecipients: (process.env.DIGEST_TEST_RECIPIENTS ?? "")
     .split(",")

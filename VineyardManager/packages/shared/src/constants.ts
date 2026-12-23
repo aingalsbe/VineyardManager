@@ -62,6 +62,29 @@ export const HEALTH_SCORE_DEFAULTS = {
   orangeMin: 60,
 } as const;
 
+/** Historical daily rain-check default (inches) used when a vineyard has no stored threshold. */
+export const RAIN_THRESHOLD_DEFAULT_INCHES = 0.5;
+export const RAIN_THRESHOLD_MIN_INCHES = 0.1;
+export const RAIN_THRESHOLD_MAX_INCHES = 3.0;
+
+/** Weather-alert email categories that are ON unless the user opts out. */
+export const WEATHER_ALERT_CATEGORIES = [
+  "frost",
+  "sprayWindow",
+  "wetSpell",
+  "drySpell",
+] as const;
+
+export const WEATHER_ALERT_CATEGORY_LABELS: Record<
+  (typeof WEATHER_ALERT_CATEGORIES)[number],
+  string
+> = {
+  frost: "Frost watch",
+  sprayWindow: "Spray window",
+  wetSpell: "Wet-spell disease watch",
+  drySpell: "Dry-spell watering",
+};
+
 export const TASK_TYPES = ["maintenance", "weather", "health_summary"] as const;
 
 export const TASK_STATUSES = [

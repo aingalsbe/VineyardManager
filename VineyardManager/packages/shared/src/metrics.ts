@@ -382,6 +382,8 @@ export function buildVineyardMetrics(input: {
   const seriesCounts = new Map<string, Map<ActivityType, number>>();
   const rowCounts = new Map<string, Map<ActivityType, number>>();
   const rowSeries = new Map<string, Map<string, Map<ActivityType, number>>>();
+  let weatherWatering = 0;
+  let manualWatering = 0;
   for (const row of input.rows) {
     rowCounts.set(row.id, new Map());
     rowSeries.set(row.id, new Map());
@@ -395,6 +397,10 @@ export function buildVineyardMetrics(input: {
     if (!inRange(perfDate, range.start, range.end)) continue;
 
     bumpType(vineyardCounts, activity.activityType);
+    if (activity.activityType === "watering") {
+      if (activity.source === "weather") weatherWatering += 1;
+      else manualWatering += 1;
+    }
     const bucket = bucketDate(perfDate, dates);
     const seriesMap = seriesCounts.get(bucket) ?? new Map();
     bumpType(seriesMap, activity.activityType);
@@ -465,6 +471,7 @@ export function buildVineyardMetrics(input: {
     },
     activities: {
       byType: typeCountsFromMap(vineyardCounts),
+      wateringBySource: { weather: weatherWatering, manual: manualWatering },
       series: activitySeries,
       byRow: input.rows.map((row) => ({
         rowId: row.id,

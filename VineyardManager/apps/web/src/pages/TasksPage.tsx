@@ -56,6 +56,7 @@ export function TasksPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const viewMode: TasksViewMode =
     searchParams.get("view") === "list" ? "list" : "timeline";
+  const openSuggestedShifts = searchParams.get("pace") === "shifts";
   const setViewMode = (next: TasksViewMode) => {
     setSearchParams(
       (prev) => {
@@ -423,6 +424,7 @@ export function TasksPage() {
               varieties={vineyardVarieties}
               canOperate={canOperate}
               refreshKey={paceRefreshKey}
+              openSuggestedShifts={openSuggestedShifts}
               milestoneRequest={milestoneRequest}
               onDataLoaded={handlePaceDataLoaded}
               onShiftsApplied={async (adjustments) => {

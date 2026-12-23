@@ -27,7 +27,7 @@ Shipped:
 | GET | `/auth/me` | Current user `{ id, email, displayName, role, disabledAt }` (never `passwordHash`) |
 | PATCH | `/auth/me` | Own `{ displayName?, email?, currentPassword? }`. Changing `email` requires valid `currentPassword` (`401 INVALID_CREDENTIALS`). Never role/password. `409 EMAIL_TAKEN` if another live user has the email |
 | GET | `/auth/me/notification-prefs` | Caller's notification preferences (`{ emailEnabled, weeklyDigest, pushEnabled, frequency, ... }`). Own prefs only |
-| PATCH | `/auth/me/notification-prefs` | Partial Zod-validated update of caller's notification prefs (`weeklyDigest`, `emailEnabled`, `pushEnabled`, `frequency`); merges without dropping unknown keys |
+| PATCH | `/auth/me/notification-prefs` | Partial Zod-validated update of caller's notification prefs (`weeklyDigest`, `emailEnabled`, `weatherAlerts`, `weatherAlertCategories`, `pushEnabled`, `frequency`); merges without dropping unknown keys |
 | POST | `/auth/change-password` | `{ currentPassword, newPassword }` (10-72 chars). Increments `tokenVersion` (invalidates other sessions) and refreshes caller's session cookie. Wrong current: `401 INVALID_CREDENTIALS` |
 | POST | `/auth/forgot-password` | Public, rate-limited. `{ email }` -> always `{ data: { ok: true } }`. Development also may include `devResetUrl`. Disabled/unknown emails still return ok and send nothing |
 | POST | `/auth/reset-password` | Public, rate-limited. `{ token, newPassword }` (10-72 chars). Atomic single-use claim; increments `tokenVersion`. Invalid/expired/used/disabled account: `400 RESET_INVALID` |
@@ -50,7 +50,7 @@ Shipped:
 | GET | `/vineyards` | List (`hasLogo`, `rowLayout`, `varietyHarvestTags` on each; never `logoPath`) |
 | POST | `/vineyards` | Create (name, address, timezone). `409 CONFLICT` if one already exists |
 | GET | `/vineyards/{id}` | Detail |
-| PATCH | `/vineyards/{id}` | Name, address, timezone, optional lat/lng, `rowLayout`, `healthThresholds`, `varietyCatalog`, `varietyHarvestTags` (`Record<string, "early" \| "mid" \| "late">`) |
+| PATCH | `/vineyards/{id}` | Name, address, timezone, optional lat/lng, `rowLayout`, `healthThresholds`, `rainThresholdInches` (`0.1`–`3.0`, Power User), `varietyCatalog`, `varietyHarvestTags` (`Record<string, "early" \| "mid" \| "late">`) |
 | PUT | `/vineyards/{id}/logo` | Multipart field `file` (PNG/JPEG/WebP, ≤1 MB) |
 | GET | `/vineyards/{id}/logo` | Image bytes. Auth required. `404` if none |
 | DELETE | `/vineyards/{id}/logo` | Remove file + clear fields |
@@ -70,7 +70,7 @@ Shipped:
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/vineyards/{vid}/seasons` | List seasons (newest year first): `{ id, vineyardId, year, status, startedAt, closedAt, reopenedAt, closeVersion, reopenableUntil, hasSummary }`. Readable by all signed-in roles |
-| GET | `/vineyards/{vid}/seasons/current` | Current season state: `{ dormant: false, dormantSince: null, season, lastClosedSeason, plannedSeason, automations }` or `{ dormant: true, dormantSince, season: null, lastClosedSeason, plannedSeason, automations }`, where `automations` reports `{ weatherRainCheckActive, weeklyDigestActive, weatherCronEnabled, digestCronEnabled }`. Readable by all roles |
+| GET | `/vineyards/{vid}/seasons/current` | Current season state: `{ dormant: false, dormantSince: null, season, lastClosedSeason, plannedSeason, automations }` or `{ dormant: true, dormantSince, season: null, lastClosedSeason, plannedSeason, automations }`, where `automations` reports `{ weatherRainCheckActive, weeklyDigestActive, weatherAlertsActive, weatherCronEnabled, digestCronEnabled, alertCronEnabled }`. Readable by all roles |
 | GET | `/vineyards/{vid}/seasons/{seasonId}` | Season detail including frozen `summary` (or latest `summaryHistory` entry while reopened) and `summaryHistory`. Readable by all roles |
 | GET | `/vineyards/{vid}/seasons/{seasonId}/close-preview` | Power user only. Open tasks list, harvest/work totals, health score/color, `midSeason` warning + reason, `untaggedOpenTaskCount`, and SHA-256 `previewToken`. `409 SEASON_NOT_ACTIVE` if not active |
 | POST | `/vineyards/{vid}/seasons/{seasonId}/close` | Power user only. Body `{ previewToken }`. Transactional `FOR UPDATE`: dismisses live open tasks in that season, writes frozen `snapshot` + rule-based `summary`, bumps `closeVersion`, writes `season_summary_mails` intents, sets `status=closed`. Returns `409 PREVIEW_STALE` (with fresh `data`) if state changed, `409 SEASON_NOT_ACTIVE` if not active |
@@ -207,7 +207,7 @@ Out of this slice:
 
 ## Weather
 
-Location for weather and rain checks comes from the vineyard record (`lat` / `lng`, else geocode `address` and persist coordinates). Rain threshold (daily-check only): **0.5 inches** in the past rolling **24 hours** (Open-Meteo, inches). On trigger: one vineyard-scoped `watering` Activity with `source: "weather"` (idempotent per vineyard + local calendar date). No Dashboard rain-check button — automated via in-process cron at **6:15 AM America/Chicago** (`WEATHER_CRON_ENABLED`, default on) and gated per vineyard on having an **active season** (`Season.status === "active"`). Off-season checks return `skippedReason: "no_active_season"`. Live forecast/history reads (`GET /weather`, `GET /weather/history`) stay available year-round.
+Location for weather and rain checks comes from the vineyard record (`lat` / `lng`, else geocode `address` and persist coordinates). Rain threshold (daily-check only): vineyard `rainThresholdInches` (default **0.5 inches**, range **0.1–3.0**) in the past rolling **24 hours** (Open-Meteo, inches). On trigger: one vineyard-scoped `watering` Activity with `source: "weather"` (idempotent per vineyard + local calendar date). No Dashboard rain-check button — automated via in-process cron at **6:15 AM America/Chicago** (`WEATHER_CRON_ENABLED`, default on) and gated per vineyard on having an **active season** (`Season.status === "active"`). Off-season checks return `skippedReason: "no_active_season"`. Live forecast/history reads (`GET /weather`, `GET /weather/history`) stay available year-round.
 
 **Cache TTL:** `GET /weather` and `GET /weather/history` cache in-process for **15 minutes** (`weather.cache.ts`). Response includes `cached` and `cacheExpiresAt`.
 
@@ -221,7 +221,7 @@ Shipped:
 | --- | --- | --- |
 | GET | `/vineyards/{vid}/weather` | Current + 7-day `daily` + `alerts`. Auth: any signed-in user (viewer+). Cached 15 min (single-flight; invalidated on location/timezone PATCH). |
 | GET | `/vineyards/{vid}/weather/history` | Recent daily precip / temps / wind. `?days=1..90` (default **14**). Auth: viewer+. Cached 15 min. |
-| POST | `/vineyards/{vid}/weather/daily-check` | Run rain check now (`requireOperate`). Creates watering Activity when ≥0.5". Idempotent same local day. Optional body `{ forceRainInches }` allowed in non-production only (`400 VALIDATION_ERROR` in prod). |
+| POST | `/vineyards/{vid}/weather/daily-check` | Run rain check now (`requireOperate`). Creates watering Activity when rain ≥ the vineyard `rainThresholdInches` (default 0.5"). Idempotent same local day. Optional body `{ forceRainInches }` allowed in non-production only (`400 VALIDATION_ERROR` in prod). |
 
 ### `GET /weather` response shape (`{ data }`)
 
@@ -295,6 +295,24 @@ One email per week per eligible recipient: overdue + upcoming (7-day) open tasks
 | `DIGEST_TEST_RECIPIENTS` | (empty = nobody) | Comma list of addresses `send-test` may target. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | | Shared mailer (`apps/api/src/lib/mailer.ts`, also used by password reset). Port `465` = implicit TLS. `SMTP_URL` overrides host/port/user/pass. |
 | `APP_URL` | `http://localhost:5173` | Links in emails. |
+
+## Weather alerts
+
+Daily combined emails for frost, spray-window, wet-spell, and dry-spell rules. Evaluation reuses `evaluateVineyardSchedulePace` and `deriveAlertsFromForecast`. Runs from `weather.scheduler.ts` after the daily rain check and climate-pace refresh, only when the vineyard has an active season, `WEATHER_CRON_ENABLED` is on, and `ALERT_CRON_ENABLED=true` (default **false**).
+
+**Recipients:** active `power_user` and `manager` accounts with `emailEnabled !== false` and `weatherAlerts !== false`. Per-category toggles (`frost`, `sprayWindow`, `wetSpell`, `drySpell`) default on. Viewers never receive alerts. `*.local` addresses are never emailed. `ALERT_MAIL_MODE=test` (default) further restricts sends to `DIGEST_TEST_RECIPIENTS`.
+
+**Dedup:** `alert_logs` plus partial unique index `alert_logs_scheduled_once` on `(vineyard_id, user_id, category, event_key) WHERE kind = 'scheduled'`. A 3-day per-category cooldown applies unless severity escalates. Multiple alerts in one daily run are combined into a single email. CTA links to `/tasks?pace=shifts`.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/vineyards/{vid}/alerts/preview` | Render the combined alert email without sending. `?format=html` (default) \| `text` \| `json`. Power User only. |
+| POST | `/vineyards/{vid}/alerts/send-test` | Send **one** test alert email. Body `{ to? }`. Power User only. In `ALERT_MAIL_MODE=test`, recipient must be on `DIGEST_TEST_RECIPIENTS`. |
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `ALERT_CRON_ENABLED` | `false` | Enable daily weather-alert emails after the rain check. |
+| `ALERT_MAIL_MODE` | `test` | `test` = allowlist only; `live` = opted-in Managers & Power Users. |
 
 ## Offline sync
 

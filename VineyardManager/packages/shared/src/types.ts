@@ -14,6 +14,7 @@ import type {
   METRICS_PERIODS,
   METRICS_SCOPES,
   ROW_DELETE_OPEN_TASK_ACTIONS,
+  WEATHER_ALERT_CATEGORIES,
   WEATHER_ALERT_SEVERITIES,
   WEATHER_ALERT_SOURCES,
   WEATHER_HAZARDS,
@@ -22,6 +23,7 @@ import type { CalendarStage, TaskScheduleMeta } from "./seasons.js";
 import type { VarietyProfiles } from "./variety-rules.js";
 
 export type UserRole = (typeof USER_ROLES)[number];
+export type WeatherAlertCategory = (typeof WEATHER_ALERT_CATEGORIES)[number];
 export type VineStatus = (typeof VINE_STATUSES)[number];
 export type RowStatus = (typeof ROW_STATUSES)[number];
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
@@ -65,11 +67,22 @@ export interface AuthSession {
   user: PublicUser;
 }
 
+export interface WeatherAlertCategoryPrefs {
+  frost?: boolean;
+  sprayWindow?: boolean;
+  wetSpell?: boolean;
+  drySpell?: boolean;
+}
+
 export interface NotificationPrefs {
   /** Master switch for all email (including the weekly digest). */
   emailEnabled: boolean;
   /** Weekly digest opt-out. Missing = true (opted in). */
   weeklyDigest?: boolean;
+  /** Weather / frost alert emails. Missing = true (opted in). */
+  weatherAlerts?: boolean;
+  /** Per-category weather alert toggles. Missing keys default to on. */
+  weatherAlertCategories?: WeatherAlertCategoryPrefs;
   pushEnabled: boolean;
   frequency: "weekly" | "as_needed" | "daily";
 }
@@ -89,6 +102,8 @@ export interface Vineyard extends Audited {
   lng?: number | null;
   timezone: string;
   healthThresholds: HealthThresholds;
+  /** Daily rain-check auto-watering threshold in inches. */
+  rainThresholdInches: number;
   varietyCatalog: string[];
   varietyHarvestTags?: Record<string, "early" | "mid" | "late">;
   varietyProfiles?: VarietyProfiles;
@@ -279,6 +294,7 @@ export interface HealthScoreActivityInput {
   activityType: ActivityType;
   performedAt: string;
   details?: Record<string, unknown> | null;
+  source?: ActivitySource | string | null;
 }
 
 export interface RowHealth {
@@ -410,6 +426,8 @@ export interface VineyardMetrics {
     series: ActivitySeriesPoint[];
     byRow: ActivityRowMetrics[];
     byVariety: ActivityVarietyMetrics[];
+    /** Vineyard-scope watering split: weather-logged vs everything else. */
+    wateringBySource: { weather: number; manual: number };
   };
 }
 

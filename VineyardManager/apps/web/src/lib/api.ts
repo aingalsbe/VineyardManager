@@ -281,6 +281,7 @@ export type VineyardWritePayload = {
   timezone: string;
   rowLayout?: RowLayout | null;
   healthThresholds?: HealthThresholds;
+  rainThresholdInches?: number;
   varietyCatalog?: string[];
   varietyHarvestTags?: VarietyHarvestTags;
   varietyProfiles?: VarietyProfiles;
@@ -879,6 +880,13 @@ export async function restoreActivity(id: string): Promise<Activity> {
 export type NotificationPrefsResponse = {
   emailEnabled: boolean;
   weeklyDigest: boolean;
+  weatherAlerts: boolean;
+  weatherAlertCategories?: {
+    frost?: boolean;
+    sprayWindow?: boolean;
+    wetSpell?: boolean;
+    drySpell?: boolean;
+  };
   pushEnabled: boolean;
   frequency: "weekly" | "as_needed" | "daily";
   [key: string]: unknown;
@@ -895,7 +903,17 @@ export async function getNotificationPrefs(
 }
 
 export async function updateNotificationPrefs(
-  patch: Partial<Pick<NotificationPrefsResponse, "emailEnabled" | "weeklyDigest" | "pushEnabled" | "frequency">>,
+  patch: Partial<
+    Pick<
+      NotificationPrefsResponse,
+      | "emailEnabled"
+      | "weeklyDigest"
+      | "weatherAlerts"
+      | "weatherAlertCategories"
+      | "pushEnabled"
+      | "frequency"
+    >
+  >,
 ): Promise<NotificationPrefsResponse> {
   const body = await apiJson<{ data: NotificationPrefsResponse }>(
     "/auth/me/notification-prefs",

@@ -16,6 +16,20 @@ function formatDate(iso: string): string {
   });
 }
 
+function weatherRainBadge(activity: Activity): string | null {
+  if (activity.source !== "weather") return null;
+  const details = activity.details;
+  const rain =
+    details && typeof details === "object"
+      ? (details as { rainInches?: unknown }).rainInches
+      : undefined;
+  if (typeof rain === "number" && Number.isFinite(rain)) {
+    const rounded = Math.round(rain * 100) / 100;
+    return `Auto: rain ${rounded} in`;
+  }
+  return "Auto: rain";
+}
+
 function notesExcerpt(details: Activity["details"]): string | null {
   if (!details || typeof details !== "object") return null;
   const notes = (details as { notes?: unknown }).notes;
@@ -41,6 +55,7 @@ export function ActivityCard({
       ? rowLabel(activity.row, varietyLookup)
       : "Whole vineyard";
   const notes = notesExcerpt(activity.details);
+  const rainBadge = weatherRainBadge(activity);
   const isClosedSeason = activity.seasonStatus === "closed";
   const isDeleted = Boolean(activity.deletedAt);
 
@@ -70,6 +85,7 @@ export function ActivityCard({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {isClosedSeason ? <Badge variant="muted">Closed season</Badge> : null}
+          {rainBadge ? <Badge variant="default">{rainBadge}</Badge> : null}
           <Badge variant="muted">{formatDate(activity.performedAt)}</Badge>
           {activity.activityType === "harvest" ? (
             <Badge variant="yellow">Note only</Badge>

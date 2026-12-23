@@ -79,6 +79,7 @@ export async function getVineyardMetrics(
         activityType: true,
         performedAt: true,
         details: true,
+        source: true,
       },
     }),
     prisma.harvest.findMany({
@@ -126,6 +127,7 @@ export async function getVineyardMetrics(
         scopeType: activity.scopeType as HealthScoreActivityInput["scopeType"],
         activityType: activity.activityType,
         performedAt: activity.performedAt.toISOString(),
+        source: activity.source,
         details:
           activity.details && typeof activity.details === "object"
             ? (activity.details as Record<string, unknown>)

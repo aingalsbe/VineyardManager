@@ -40,6 +40,7 @@ const defaultPrefs = {
   pushEnabled: true,
   frequency: "weekly" as const,
   weeklyDigest: true,
+  weatherAlerts: true,
 };
 
 const defaultThresholds = {
