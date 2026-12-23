@@ -33,7 +33,9 @@ import {
   createActivityWithMeta,
   listTasks,
   updateActivity,
+  uploadActivityPhoto,
 } from "@/lib/api";
+import { resizePhotoForUpload } from "@/lib/resizePhoto";
 import { rowLabel } from "@/lib/rowLabel";
 
 type FormValues = {
@@ -141,6 +143,7 @@ export function ActivityFormDialog({
   const [openTasks, setOpenTasks] = useState<ScheduledTask[]>([]);
   const [markTaskComplete, setMarkTaskComplete] = useState(true);
   const [selectedTaskId, setSelectedTaskId] = useState<string>("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -158,6 +161,7 @@ export function ActivityFormDialog({
     setFormError(null);
     setMarkTaskComplete(true);
     setSelectedTaskId("");
+    setPhotoFile(null);
   }, [open, activity, presetType, presetRowId]);
 
   useEffect(() => {
@@ -280,6 +284,10 @@ export function ActivityFormDialog({
       setSaving(true);
       try {
         await updateActivity(activity.id, parsed.data);
+        if (photoFile) {
+          const resized = await resizePhotoForUpload(photoFile);
+          await uploadActivityPhoto(vineyardId, activity.id, resized);
+        }
         await onSaved();
         onClose();
       } catch (error) {
@@ -321,6 +329,10 @@ export function ActivityFormDialog({
     setSaving(true);
     try {
       const result = await createActivityWithMeta(vineyardId, parsed.data);
+      if (photoFile) {
+        const resized = await resizePhotoForUpload(photoFile);
+        await uploadActivityPhoto(vineyardId, result.activity.id, resized);
+      }
       await onSaved({
         completedTask: result.completedTask,
         adjustedTasks: result.adjustedTasks,
@@ -508,6 +520,29 @@ export function ActivityFormDialog({
               ) : null}
             </div>
           ) : null}
+
+          <Field
+            label={
+              values.activityType === "health_observation"
+                ? "Field photo (recommended)"
+                : "Field photo (optional)"
+            }
+            htmlFor="activity-photo"
+          >
+            <Input
+              id="activity-photo"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={saving}
+              onChange={(event) =>
+                setPhotoFile(event.target.files?.[0] ?? null)
+              }
+            />
+            <p className="mt-1 text-xs text-muted">
+              One PNG, JPEG, or WebP photo. It is resized on this device before
+              upload.
+            </p>
+          </Field>
 
           <Field label="Notes" htmlFor="activity-notes">
             <Textarea

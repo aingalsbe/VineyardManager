@@ -8,7 +8,8 @@ import {
   type TaskAdjustment,
 } from "@vineyard/shared";
 import { Prisma } from "@prisma/client";
-import { Router, type Request } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
+import multer from "multer";
 import { z } from "zod";
 import { prisma } from "../../db/prisma.js";
 import { serializeActivity, serializeTask } from "../../lib/serialize.js";
@@ -20,6 +21,13 @@ import {
   assertSeasonWritable,
   resolveSeasonFilter,
 } from "../seasons/seasons.service.js";
+import {
+  PHOTO_MAX_BYTES,
+  absolutePhotoPath,
+  removeActivityPhotoFile,
+  writeActivityPhotoFile,
+} from "./activity-photo.js";
+import { LOGO_MIME_TO_EXT } from "../vineyards/logo.js";
 
 export const vineyardActivitiesRouter = Router({ mergeParams: true });
 export const activitiesRouter = Router();
@@ -33,6 +41,65 @@ const activityWithRow = {
   row: { select: { id: true, code: true, name: true, deletedAt: true } },
   season: { select: { status: true } },
 } as const;
+
+const photoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: PHOTO_MAX_BYTES, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (!LOGO_MIME_TO_EXT[file.mimetype]) {
+      cb(
+        new HttpError(
+          400,
+          "VALIDATION_ERROR",
+          "Use a PNG, JPEG, or WebP image",
+        ),
+      );
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+function handlePhotoUpload(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  photoUpload.single("file")(req, res, (err: unknown) => {
+    if (!err) {
+      next();
+      return;
+    }
+    if (err instanceof multer.MulterError) {
+      const message =
+        err.code === "LIMIT_FILE_SIZE"
+          ? "Photo must be 1 MB or smaller"
+          : "Invalid photo upload";
+      next(new HttpError(400, "VALIDATION_ERROR", message));
+      return;
+    }
+    next(err);
+  });
+}
+
+async function requireVineyardActivity(
+  vineyardId: string,
+  activityId: string,
+  options: { includeDeleted?: boolean } = {},
+) {
+  const activity = await prisma.activity.findFirst({
+    where: {
+      id: activityId,
+      vineyardId,
+      ...(options.includeDeleted ? {} : { deletedAt: null }),
+    },
+    include: { season: { select: { status: true } } },
+  });
+  if (!activity) {
+    throw new HttpError(404, "NOT_FOUND", "Activity not found");
+  }
+  return activity;
+}
 
 function parsePerformedAt(value: string | undefined): Date {
   if (!value) return new Date();
@@ -232,6 +299,86 @@ vineyardActivitiesRouter.post(
         ? { completedTask: serializeTask(result.completedTask) }
         : {}),
       adjustedTasks: result.adjustedTasks,
+    });
+  },
+);
+
+vineyardActivitiesRouter.get(
+  "/:id/photo",
+  async (req: Request<{ vineyardId: string; id: string }>, res) => {
+    const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
+    const id = idParam.parse(req.params.id);
+    await requireVineyard(vineyardId);
+    const activity = await requireVineyardActivity(vineyardId, id, {
+      includeDeleted: true,
+    });
+    if (!activity.photoPath || !activity.photoContentType) {
+      throw new HttpError(404, "NOT_FOUND", "Photo not found");
+    }
+    res.setHeader("Content-Type", activity.photoContentType);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "default-src 'none'");
+    res.setHeader("Cache-Control", "private, no-cache");
+    res.sendFile(absolutePhotoPath(activity.photoPath));
+  },
+);
+
+vineyardActivitiesRouter.post(
+  "/:id/photo",
+  requireOperate,
+  handlePhotoUpload,
+  async (req: Request<{ vineyardId: string; id: string }>, res) => {
+    const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
+    const id = idParam.parse(req.params.id);
+    await requireVineyard(vineyardId);
+    if (!req.file) {
+      throw new HttpError(400, "VALIDATION_ERROR", "Choose a photo");
+    }
+    const existing = await requireVineyardActivity(vineyardId, id);
+    await assertSeasonWritable(prisma, existing);
+    const stored = await writeActivityPhotoFile(existing.id, req.file.buffer);
+    if (existing.photoPath && existing.photoPath !== stored.relativePath) {
+      await removeActivityPhotoFile(existing.photoPath);
+    }
+    const updated = await prisma.activity.update({
+      where: { id: existing.id },
+      data: {
+        photoPath: stored.relativePath,
+        photoContentType: stored.contentType,
+      },
+      include: activityWithRow,
+    });
+    const names = await performerNamesById([updated.performedBy]);
+    res.json({
+      data: serializeActivity(
+        updated,
+        updated.performedBy ? (names.get(updated.performedBy) ?? null) : null,
+      ),
+    });
+  },
+);
+
+vineyardActivitiesRouter.delete(
+  "/:id/photo",
+  requireOperate,
+  async (req: Request<{ vineyardId: string; id: string }>, res) => {
+    const vineyardId = vineyardIdParam.parse(req.params.vineyardId);
+    const id = idParam.parse(req.params.id);
+    await requireVineyard(vineyardId);
+    const existing = await requireVineyardActivity(vineyardId, id);
+    await assertSeasonWritable(prisma, existing);
+    await removeActivityPhotoFile(existing.photoPath);
+    const updated = await prisma.activity.update({
+      where: { id: existing.id },
+      data: { photoPath: null, photoContentType: null },
+      include: activityWithRow,
+    });
+    const names = await performerNamesById([updated.performedBy]);
+    res.json({
+      data: serializeActivity(
+        updated,
+        updated.performedBy ? (names.get(updated.performedBy) ?? null) : null,
+      ),
     });
   },
 );
