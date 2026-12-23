@@ -115,7 +115,7 @@ export function MetricsPage() {
               <Button
                 key={item}
                 type="button"
-                size="sm"
+                size="smTouch"
                 variant={period === item ? "default" : "outline"}
                 onClick={() => setPeriod(item)}
               >
@@ -343,7 +343,7 @@ function MetricsBody({
             <Button
               key={item}
               type="button"
-              size="sm"
+              size="smTouch"
               variant={scope === item ? "default" : "outline"}
               onClick={() => onScope(item)}
             >

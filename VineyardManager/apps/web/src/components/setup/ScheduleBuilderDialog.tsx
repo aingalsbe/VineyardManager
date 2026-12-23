@@ -351,7 +351,7 @@ export function ScheduleBuilderDialog({
                             </div>
                           </div>
                           <details className="mt-1.5 pl-6.5 text-xs text-muted">
-                            <summary className="inline-flex min-h-9 cursor-pointer items-center font-medium text-primary sm:min-h-0">
+                            <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary sm:min-h-0">
                               Why this date?
                             </summary>
                             <p className="mt-1">{task.source}</p>

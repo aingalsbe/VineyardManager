@@ -111,7 +111,7 @@ export function VineyardHealthMap({
               type="button"
               variant="outline"
               size="icon"
-              className="size-9 sm:size-8"
+              className="size-11 sm:size-8"
               disabled={zoomIndex === 0}
               aria-label="Zoom out"
               onClick={() => setZoomIndex((index) => Math.max(0, index - 1))}
@@ -122,7 +122,7 @@ export function VineyardHealthMap({
               type="button"
               variant={isZoomed ? "outline" : "ghost"}
               size="sm"
-              className="h-9 min-w-[3.75rem] px-2 text-xs font-medium tabular-nums sm:h-8"
+              className="h-11 min-w-[3.75rem] px-2 text-xs font-medium tabular-nums sm:h-8"
               disabled={!isZoomed}
               aria-label={isZoomed ? `Reset zoom from ${Math.round(zoom * 100)}% to fit` : "Map fit to screen"}
               onClick={() => setZoomIndex(0)}
@@ -140,7 +140,7 @@ export function VineyardHealthMap({
               type="button"
               variant="outline"
               size="icon"
-              className="size-9 sm:size-8"
+              className="size-11 sm:size-8"
               disabled={zoomIndex === ZOOM_STEPS.length - 1}
               aria-label="Zoom in"
               onClick={() =>
