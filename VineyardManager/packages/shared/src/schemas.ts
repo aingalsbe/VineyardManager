@@ -243,7 +243,7 @@ export const updateVineyardSchema = z
     lng: z.number().min(-180).max(180).nullable().optional(),
     rowLayout: rowLayoutSchema.nullable().optional(),
     healthThresholds: healthThresholdsSchema.optional(),
-    rainThresholdInches: z.coerce
+    rainThresholdInches: z
       .number()
       .min(0.1, "Rain threshold must be at least 0.1 inches")
       .max(3.0, "Rain threshold must be at most 3.0 inches")

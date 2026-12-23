@@ -336,18 +336,27 @@ vineyardActivitiesRouter.post(
     }
     const existing = await requireVineyardActivity(vineyardId, id);
     await assertSeasonWritable(prisma, existing);
+    const previousPath = existing.photoPath;
     const stored = await writeActivityPhotoFile(existing.id, req.file.buffer);
-    if (existing.photoPath && existing.photoPath !== stored.relativePath) {
-      await removeActivityPhotoFile(existing.photoPath);
+    let updated;
+    try {
+      updated = await prisma.activity.update({
+        where: { id: existing.id },
+        data: {
+          photoPath: stored.relativePath,
+          photoContentType: stored.contentType,
+        },
+        include: activityWithRow,
+      });
+    } catch (error) {
+      if (!previousPath || previousPath !== stored.relativePath) {
+        await removeActivityPhotoFile(stored.relativePath);
+      }
+      throw error;
     }
-    const updated = await prisma.activity.update({
-      where: { id: existing.id },
-      data: {
-        photoPath: stored.relativePath,
-        photoContentType: stored.contentType,
-      },
-      include: activityWithRow,
-    });
+    if (previousPath && previousPath !== stored.relativePath) {
+      await removeActivityPhotoFile(previousPath);
+    }
     const names = await performerNamesById([updated.performedBy]);
     res.json({
       data: serializeActivity(

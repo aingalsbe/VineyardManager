@@ -50,7 +50,7 @@ vineyardAlertsRouter.get(
 
 /**
  * Send ONE test weather-alert email. Power User only.
- * In ALERT_MAIL_MODE=test the recipient must be on DIGEST_TEST_RECIPIENTS.
+ * Test sends always require the recipient to be on DIGEST_TEST_RECIPIENTS.
  */
 vineyardAlertsRouter.post(
   "/send-test",

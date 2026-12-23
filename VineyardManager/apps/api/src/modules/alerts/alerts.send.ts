@@ -534,7 +534,6 @@ export async function sendTestWeatherAlert(input: {
 }> {
   const to = (input.to ?? input.caller.email).trim();
   const normalized = to.toLowerCase();
-  const mailMode = input.mailMode ?? config.alertMailMode;
   const allowlist = (input.allowlist ?? config.digestTestRecipients).map((v) =>
     v.toLowerCase(),
   );
@@ -546,7 +545,7 @@ export async function sendTestWeatherAlert(input: {
       `${to} is a *.local demo address and can't receive email. Pass "to" in the body with an address on DIGEST_TEST_RECIPIENTS.`,
     );
   }
-  if (mailMode === "test" && !allowlist.includes(normalized)) {
+  if (!allowlist.includes(normalized)) {
     throw new HttpError(
       400,
       "RECIPIENT_NOT_ALLOWED",
