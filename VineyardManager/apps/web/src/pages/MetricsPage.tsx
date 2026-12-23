@@ -555,6 +555,15 @@ function MetricsBody({
                 </BarChart>
               </ResponsiveContainer>
             </div>
+            {scope === "vineyard" &&
+            (metrics.activities.wateringBySource.weather > 0 ||
+              metrics.activities.wateringBySource.manual > 0) ? (
+              <p className="mt-3 text-sm text-muted">
+                Watering: {metrics.activities.wateringBySource.weather} rain-logged
+                {" · "}
+                {metrics.activities.wateringBySource.manual} manual
+              </p>
+            ) : null}
           </Card>
 
           <Card>

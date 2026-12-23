@@ -69,6 +69,7 @@ export function SeasonPaceBanner({
   varieties = [],
   canOperate,
   refreshKey = 0,
+  openSuggestedShifts = false,
   milestoneRequest = null,
   onDataLoaded,
   onShiftsApplied,
@@ -81,6 +82,8 @@ export function SeasonPaceBanner({
   canOperate: boolean;
   /** Increment to trigger a background re-check after task edits/completions. */
   refreshKey?: number;
+  /** When true (e.g. /tasks?pace=shifts), scroll the suggested-shifts panel into view. */
+  openSuggestedShifts?: boolean;
   /** Optional external request (e.g., from SeasonTimelineView stage header) to open MilestoneLogDialog. */
   milestoneRequest?: {
     kind: PhenologyMilestone;
@@ -163,6 +166,14 @@ export function SeasonPaceBanner({
     setMilestoneInitialVariety(milestoneRequest.variety ?? null);
     setMilestoneDialogOpen(true);
   }, [milestoneRequest]);
+
+  useEffect(() => {
+    if (!openSuggestedShifts || loading || !report) return;
+    const target =
+      document.getElementById("suggested-shifts") ??
+      document.getElementById("season-pace-banner");
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [openSuggestedShifts, loading, report]);
 
   const toggleShift = (id: string, checked: boolean) => {
     setSelectedIds((prev) => {
@@ -256,6 +267,7 @@ export function SeasonPaceBanner({
   if (loading && !report) {
     return (
       <Card
+        id="season-pace-banner"
         className="mb-5 min-h-20 animate-pulse bg-card/70 p-4"
         aria-busy="true"
       >
@@ -403,7 +415,7 @@ export function SeasonPaceBanner({
   const gddWindowLabel = aprWindowActive ? "since Apr 1" : "since Jan 1";
 
   return (
-    <Card className="mb-5 space-y-4 p-4 sm:p-5">
+    <Card id="season-pace-banner" className="mb-5 space-y-4 p-4 sm:p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -567,6 +579,7 @@ export function SeasonPaceBanner({
 
       {report.suggestedShifts.length > 0 ? (
         <section
+          id="suggested-shifts"
           aria-label="Suggested weather and pace schedule shifts"
           className="rounded-lg border border-primary/30 bg-primary/5 p-3.5"
         >

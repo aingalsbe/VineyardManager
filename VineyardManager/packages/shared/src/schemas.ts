@@ -243,6 +243,11 @@ export const updateVineyardSchema = z
     lng: z.number().min(-180).max(180).nullable().optional(),
     rowLayout: rowLayoutSchema.nullable().optional(),
     healthThresholds: healthThresholdsSchema.optional(),
+    rainThresholdInches: z.coerce
+      .number()
+      .min(0.1, "Rain threshold must be at least 0.1 inches")
+      .max(3.0, "Rain threshold must be at most 3.0 inches")
+      .optional(),
     varietyCatalog: varietyCatalogSchema.optional(),
     varietyHarvestTags: vineyardVarietyHarvestTagsSchema.optional(),
     varietyProfiles: varietyProfilesSchema.optional(),
@@ -256,6 +261,7 @@ export const updateVineyardSchema = z
       value.lng !== undefined ||
       value.rowLayout !== undefined ||
       value.healthThresholds !== undefined ||
+      value.rainThresholdInches !== undefined ||
       value.varietyCatalog !== undefined ||
       value.varietyHarvestTags !== undefined ||
       value.varietyProfiles !== undefined,
@@ -534,12 +540,23 @@ export const weatherHistoryQuerySchema = z.object({
  * User.notificationPrefs (JSON). Lenient: missing keys get defaults, so older
  * rows without weeklyDigest are opted in.
  */
+export const weatherAlertCategoryPrefsSchema = z
+  .object({
+    frost: z.boolean().optional(),
+    sprayWindow: z.boolean().optional(),
+    wetSpell: z.boolean().optional(),
+    drySpell: z.boolean().optional(),
+  })
+  .passthrough();
+
 export const notificationPrefsSchema = z
   .object({
     emailEnabled: z.boolean().default(true),
     pushEnabled: z.boolean().default(true),
     frequency: z.enum(["weekly", "as_needed", "daily"]).default("weekly"),
     weeklyDigest: z.boolean().default(true),
+    weatherAlerts: z.boolean().default(true),
+    weatherAlertCategories: weatherAlertCategoryPrefsSchema.optional(),
   })
   .passthrough();
 
@@ -556,10 +573,45 @@ export function wantsWeeklyDigest(prefs: unknown): boolean {
   return parsed.data.emailEnabled && parsed.data.weeklyDigest;
 }
 
+export const WEATHER_ALERT_EMAIL_CATEGORIES = [
+  "frost",
+  "sprayWindow",
+  "wetSpell",
+  "drySpell",
+] as const;
+
+export type WeatherAlertEmailCategory =
+  (typeof WEATHER_ALERT_EMAIL_CATEGORIES)[number];
+
+/**
+ * True unless emailEnabled === false, weatherAlerts === false, or the
+ * per-category toggle is explicitly false. Missing keys default to opted in.
+ */
+export function wantsWeatherAlertEmail(
+  prefs: unknown,
+  category?: WeatherAlertEmailCategory,
+): boolean {
+  const raw = (prefs && typeof prefs === "object" ? prefs : {}) as Record<
+    string,
+    unknown
+  >;
+  if (raw.emailEnabled === false || raw.weatherAlerts === false) return false;
+  if (!category) return true;
+  const categories =
+    raw.weatherAlertCategories &&
+    typeof raw.weatherAlertCategories === "object" &&
+    !Array.isArray(raw.weatherAlertCategories)
+      ? (raw.weatherAlertCategories as Record<string, unknown>)
+      : {};
+  return categories[category] !== false;
+}
+
 export const updateNotificationPrefsSchema = z
   .object({
     emailEnabled: z.boolean().optional(),
     weeklyDigest: z.boolean().optional(),
+    weatherAlerts: z.boolean().optional(),
+    weatherAlertCategories: weatherAlertCategoryPrefsSchema.optional(),
     pushEnabled: z.boolean().optional(),
     frequency: z.enum(["weekly", "as_needed", "daily"]).optional(),
   })
@@ -567,6 +619,8 @@ export const updateNotificationPrefsSchema = z
     (value) =>
       value.emailEnabled !== undefined ||
       value.weeklyDigest !== undefined ||
+      value.weatherAlerts !== undefined ||
+      value.weatherAlertCategories !== undefined ||
       value.pushEnabled !== undefined ||
       value.frequency !== undefined,
     { message: "Enter at least one notification preference" },
@@ -584,6 +638,13 @@ export function mergeNotificationPrefs(
 ): Record<string, unknown> & {
   emailEnabled: boolean;
   weeklyDigest: boolean;
+  weatherAlerts: boolean;
+  weatherAlertCategories: {
+    frost: boolean;
+    sprayWindow: boolean;
+    wetSpell: boolean;
+    drySpell: boolean;
+  };
   pushEnabled: boolean;
   frequency: "weekly" | "as_needed" | "daily";
 } {
@@ -592,17 +653,41 @@ export function mergeNotificationPrefs(
       ? { ...(existing as Record<string, unknown>) }
       : {};
   const normalized = notificationPrefsSchema.safeParse(baseObj);
+  const existingCategories =
+    baseObj.weatherAlertCategories &&
+    typeof baseObj.weatherAlertCategories === "object" &&
+    !Array.isArray(baseObj.weatherAlertCategories)
+      ? (baseObj.weatherAlertCategories as Record<string, unknown>)
+      : {};
   const defaults = normalized.success
     ? normalized.data
     : {
         emailEnabled: baseObj.emailEnabled !== false,
         weeklyDigest: baseObj.weeklyDigest !== false,
+        weatherAlerts: baseObj.weatherAlerts !== false,
         pushEnabled: baseObj.pushEnabled !== false,
         frequency: "weekly" as const,
       };
+  const mergedCategories = {
+    frost: existingCategories.frost !== false,
+    sprayWindow: existingCategories.sprayWindow !== false,
+    wetSpell: existingCategories.wetSpell !== false,
+    drySpell: existingCategories.drySpell !== false,
+    ...(patch.weatherAlertCategories ?? {}),
+  };
   return {
     ...baseObj,
     ...defaults,
+    weatherAlerts:
+      patch.weatherAlerts !== undefined
+        ? patch.weatherAlerts
+        : defaults.weatherAlerts !== false,
+    weatherAlertCategories: {
+      frost: mergedCategories.frost !== false,
+      sprayWindow: mergedCategories.sprayWindow !== false,
+      wetSpell: mergedCategories.wetSpell !== false,
+      drySpell: mergedCategories.drySpell !== false,
+    },
     ...(patch.emailEnabled !== undefined ? { emailEnabled: patch.emailEnabled } : {}),
     ...(patch.weeklyDigest !== undefined ? { weeklyDigest: patch.weeklyDigest } : {}),
     ...(patch.pushEnabled !== undefined ? { pushEnabled: patch.pushEnabled } : {}),

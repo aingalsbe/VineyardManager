@@ -89,6 +89,7 @@ export function serializeVineyard(row: Vineyard): VineyardDto {
     timezone: row.timezone,
     healthThresholds:
       row.healthThresholds as unknown as VineyardDto["healthThresholds"],
+    rainThresholdInches: decimalToNumber(row.rainThresholdInches) ?? 0.5,
     varietyCatalog: parseVarietyCatalog(row.varietyCatalog),
     varietyHarvestTags: parseVarietyHarvestTags(row.varietyHarvestTags),
     varietyProfiles: parseVarietyProfiles(row.varietyProfiles),

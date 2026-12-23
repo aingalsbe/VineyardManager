@@ -299,10 +299,14 @@ export interface SeasonAutomationStatus {
   weatherRainCheckActive: boolean;
   /** True when the vineyard has an active season AND the weekly email digest cron is enabled. */
   weeklyDigestActive: boolean;
+  /** True when the vineyard has an active season AND weather + alert crons are enabled. */
+  weatherAlertsActive: boolean;
   /** Server-level scheduler switch (false only when explicitly disabled via env). */
   weatherCronEnabled: boolean;
   /** Server-level scheduler switch (false only when explicitly disabled via env). */
   digestCronEnabled: boolean;
+  /** Server-level weather-alert cron switch (defaults off until explicitly enabled). */
+  alertCronEnabled: boolean;
 }
 
 export type CurrentSeasonState =

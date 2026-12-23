@@ -13,6 +13,7 @@ import {
   requireAuth,
   requireCsrfForCookieMutations,
 } from "./modules/auth/auth.middleware.js";
+import { vineyardAlertsRouter } from "./modules/alerts/alerts.router.js";
 import { vineyardDigestRouter } from "./modules/digest/digest.router.js";
 import { harvestsRouter } from "./modules/harvests/harvests.router.js";
 import { healthRouter } from "./modules/health/health.router.js";
@@ -134,6 +135,7 @@ export function createApp(options: CreateAppOptions = {}) {
   app.use(`${API_PREFIX}/vineyards/:vineyardId/users`, vineyardUsersRouter);
   app.use(`${API_PREFIX}/vineyards/:vineyardId/weather`, vineyardWeatherRouter);
   app.use(`${API_PREFIX}/vineyards/:vineyardId/digest`, vineyardDigestRouter);
+  app.use(`${API_PREFIX}/vineyards/:vineyardId/alerts`, vineyardAlertsRouter);
   app.use(`${API_PREFIX}/vineyards`, vineyardsRouter);
 
   app.use((_req, res) => {

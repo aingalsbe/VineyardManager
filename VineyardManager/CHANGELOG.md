@@ -4,6 +4,19 @@ All notable changes to Vineyard Manager are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] — 2026-12-23
+
+Configurable rain-check threshold, rain-logged watering labels, and timely weather / frost alert emails.
+
+### Added
+- **Configurable rain threshold (Slice D):** `Vineyard.rainThresholdInches` (default `0.50`, range `0.1`–`3.0`) editable in Setup by Power Users. The daily rain check uses the vineyard value (falls back to `0.5"`). Weather-sourced watering activities show an `Auto: rain X in` badge, and Metrics notes rain-logged vs. manual watering.
+- **Weather & frost alert emails (Slice E):** After the daily rain check and climate-pace refresh, approved categories (`frost`, `sprayWindow`, `wetSpell`, `drySpell`) can email Managers and Power Users. Combined per recipient, deduped via `alert_logs`, with a 3-day per-category cooldown unless severity escalates. Prefs live in Settings. Safe rollout: `ALERT_CRON_ENABLED` defaults `false` and `ALERT_MAIL_MODE` defaults `test` (allowlist). Power User preview / send-test endpoints. Email CTA opens `/tasks?pace=shifts`.
+
+### Database Migrations
+- `20261223120000_add_rain_threshold_inches` — `Vineyard.rainThresholdInches`.
+- `20261223121000_add_alert_logs` — `alert_logs` plus partial unique index `alert_logs_scheduled_once`.
+Both migrations are purely additive and preserve existing partial unique indexes.
+
 ## [1.3.1] — 2026-12-11
 
 Live grape variety research & confirmation modal backed by xAI (`modules/assistant`) with built-in university catalog fallback ([PR #9](https://github.com/aingalsbe/VineyardManager/pull/9)).

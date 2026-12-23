@@ -11,7 +11,7 @@ Prefer explicit foreign keys, soft deletes, and audit timestamps. UUIDs for all 
 | passwordHash | string | or external auth id |
 | displayName | string | |
 | role | `power_user` \| `manager` \| `viewer` | |
-| notificationPrefs | JSON | frequency, channels, thresholds |
+| notificationPrefs | JSON | frequency, channels, `weeklyDigest`, `weatherAlerts`, `weatherAlertCategories` |
 | createdAt / updatedAt | timestamptz | |
 | deletedAt | timestamptz? | soft delete |
 | disabledAt | timestamptz? | set when a power user disables the account; login and existing tokens fail |
@@ -27,6 +27,7 @@ Prefer explicit foreign keys, soft deletes, and audit timestamps. UUIDs for all 
 | lat / lng | decimal? | map center |
 | timezone | IANA string | |
 | healthThresholds | JSON | custom color cutoffs `{ greenMin, yellowMin, orangeMin }` |
+| rainThresholdInches | decimal | daily rain-check auto-watering threshold in inches (default `0.50`, range `0.1`–`3.0`) |
 | varietyCatalog | JSON | string[] of grape names (not a Variety table) |
 | varietyHarvestTags | JSON | `{ [varietyName]: "early" \| "mid" \| "late" }`, default `{}` (confirmed by user) |
 | rowLayout | JSON? | `{ version: 1, rows: [{ rowId, x, y, rotationDeg }] }` |
@@ -191,4 +192,4 @@ User 1──* Task           (optional assignee)
 Row / Vine / Variety *──* Activity (via scope)
 ```
 
-Schema and migrations: `apps/api/prisma`. Live tables: User, PasswordResetToken, Vineyard, Row, Season, SeasonSummaryMail, Task, Harvest, Activity, DigestLog.
+Schema and migrations: `apps/api/prisma`. Live tables: User, PasswordResetToken, Vineyard, Row, Season, SeasonSummaryMail, Task, Harvest, Activity, DigestLog, AlertLog.

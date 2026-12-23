@@ -1,6 +1,7 @@
 import { schedule, validate, type ScheduledTask } from "node-cron";
 import { config } from "../../config.js";
 import { pruneExpiredPasswordResets } from "../auth/account.service.js";
+import { runWeatherAlertsForAllVineyards } from "../alerts/alerts.send.js";
 import { refreshClimatePaceForActiveVineyards } from "../schedule/climate-pace.service.js";
 import { runDailyRainCheckForAllVineyards } from "./weather.service.js";
 
@@ -51,6 +52,25 @@ export function startWeatherScheduler(): ScheduledTask | null {
         }
       } catch (error) {
         console.error("[schedule] daily climate pace refresh failed", error);
+      }
+
+      if (!config.alertCronEnabled) {
+        console.log("[alerts] weather alert cron disabled (ALERT_CRON_ENABLED=false)");
+      } else {
+        try {
+          const alertResults = await runWeatherAlertsForAllVineyards();
+          if (alertResults.length === 0) {
+            console.log("[alerts] no vineyards in an active season; weather alerts skipped");
+          }
+          for (const result of alertResults) {
+            console.log(
+              `[alerts] ${result.vineyardName}: ${result.alerts.length} alert(s), ` +
+                `${result.sent} sent, ${result.failed} failed, ${result.skipped} skipped`,
+            );
+          }
+        } catch (error) {
+          console.error("[alerts] daily weather alert run failed", error);
+        }
       }
 
       try {

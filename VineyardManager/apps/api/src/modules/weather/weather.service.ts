@@ -30,6 +30,16 @@ import {
 
 export const RAIN_THRESHOLD_INCHES = 0.5;
 
+/** Vineyard rain-check threshold, falling back to the historical 0.5" default. */
+export function resolveRainThresholdInches(
+  value: { toString(): string } | number | null | undefined,
+): number {
+  if (value == null) return RAIN_THRESHOLD_INCHES;
+  const n = typeof value === "number" ? value : Number(value.toString());
+  if (!Number.isFinite(n) || n <= 0) return RAIN_THRESHOLD_INCHES;
+  return Math.round(n * 100) / 100;
+}
+
 /** Cache TTL for GET /weather and GET /weather/history (15 minutes). */
 export const WEATHER_READ_CACHE_TTL_MS = WEATHER_FORECAST_CACHE_TTL_MS;
 
@@ -136,6 +146,7 @@ export async function runDailyRainCheck(
   }
 
   const timeZone = vineyard.timezone || "America/Chicago";
+  const thresholdInches = resolveRainThresholdInches(vineyard.rainThresholdInches);
   let checkDate: string;
   try {
     checkDate = calendarDateInZone(asOf, timeZone);
@@ -161,7 +172,7 @@ export async function runDailyRainCheck(
       lng: decimalToNumber(vineyard.lng) ?? 0,
       geocoded: false,
       rainInches: 0,
-      thresholdInches: RAIN_THRESHOLD_INCHES,
+      thresholdInches,
       windowStart: "",
       windowEnd: "",
       provider: "open-meteo",
@@ -203,7 +214,7 @@ export async function runDailyRainCheck(
   if (options.forceRainInches != null && Number.isFinite(options.forceRainInches)) {
     precip.rainInches = Math.round(options.forceRainInches * 1000) / 1000;
   }
-  const triggered = precip.rainInches >= RAIN_THRESHOLD_INCHES;
+  const triggered = precip.rainInches >= thresholdInches;
 
   const existing = await findExistingRainActivity(vineyard.id, checkDate);
   if (existing) {
@@ -216,7 +227,7 @@ export async function runDailyRainCheck(
       lng: point.lng,
       geocoded,
       rainInches: precip.rainInches,
-      thresholdInches: RAIN_THRESHOLD_INCHES,
+      thresholdInches,
       windowStart: precip.windowStart,
       windowEnd: precip.windowEnd,
       provider: precip.provider,
@@ -237,7 +248,7 @@ export async function runDailyRainCheck(
       lng: point.lng,
       geocoded,
       rainInches: precip.rainInches,
-      thresholdInches: RAIN_THRESHOLD_INCHES,
+      thresholdInches,
       windowStart: precip.windowStart,
       windowEnd: precip.windowEnd,
       provider: precip.provider,
@@ -285,7 +296,7 @@ export async function runDailyRainCheck(
     lng: point.lng,
     geocoded,
     rainInches: precip.rainInches,
-    thresholdInches: RAIN_THRESHOLD_INCHES,
+    thresholdInches,
     windowStart: precip.windowStart,
     windowEnd: precip.windowEnd,
     provider: precip.provider,

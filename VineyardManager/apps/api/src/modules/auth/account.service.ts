@@ -262,6 +262,13 @@ export async function updateOwnNotificationPrefs(
   patch: {
     emailEnabled?: boolean;
     weeklyDigest?: boolean;
+    weatherAlerts?: boolean;
+    weatherAlertCategories?: {
+      frost?: boolean;
+      sprayWindow?: boolean;
+      wetSpell?: boolean;
+      drySpell?: boolean;
+    };
     pushEnabled?: boolean;
     frequency?: "weekly" | "as_needed" | "daily";
   },

@@ -1,4 +1,11 @@
-import { USER_ROLE_LABELS, USER_ROLES, updateMeSchema } from "@vineyard/shared";
+import {
+  USER_ROLE_LABELS,
+  USER_ROLES,
+  WEATHER_ALERT_CATEGORIES,
+  WEATHER_ALERT_CATEGORY_LABELS,
+  updateMeSchema,
+  type WeatherAlertCategory,
+} from "@vineyard/shared";
 import { useEffect, useState, type FormEvent } from "react";
 import { useOutletContext } from "react-router-dom";
 import type { AppOutletContext } from "@/components/layout/AppLayout";
@@ -56,6 +63,15 @@ function NotificationsCard({ user }: { user: AppOutletContext["user"] }) {
   const isViewer = user?.role === "viewer";
   const season = useCurrentSeason();
   const [weeklyDigest, setWeeklyDigest] = useState(true);
+  const [weatherAlerts, setWeatherAlerts] = useState(true);
+  const [weatherAlertCategories, setWeatherAlertCategories] = useState<
+    Record<WeatherAlertCategory, boolean>
+  >({
+    frost: true,
+    sprayWindow: true,
+    wetSpell: true,
+    drySpell: true,
+  });
   const [loading, setLoading] = useState(!isViewer);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +92,10 @@ function NotificationsCard({ user }: { user: AppOutletContext["user"] }) {
     currentSeason?.automations?.digestCronEnabled === false;
   const serverWeatherDisabled =
     currentSeason?.automations?.weatherCronEnabled === false;
+  const alertsActive =
+    currentSeason?.automations?.weatherAlertsActive ?? false;
+  const serverAlertsDisabled =
+    currentSeason?.automations?.alertCronEnabled === false;
 
   useEffect(() => {
     if (!user || isViewer) {
@@ -89,6 +109,13 @@ function NotificationsCard({ user }: { user: AppOutletContext["user"] }) {
       .then((prefs) => {
         if (!controller.signal.aborted) {
           setWeeklyDigest(prefs.weeklyDigest !== false);
+          setWeatherAlerts(prefs.weatherAlerts !== false);
+          setWeatherAlertCategories({
+            frost: prefs.weatherAlertCategories?.frost !== false,
+            sprayWindow: prefs.weatherAlertCategories?.sprayWindow !== false,
+            wetSpell: prefs.weatherAlertCategories?.wetSpell !== false,
+            drySpell: prefs.weatherAlertCategories?.drySpell !== false,
+          });
           setLoading(false);
         }
       })
@@ -125,6 +152,59 @@ function NotificationsCard({ user }: { user: AppOutletContext["user"] }) {
     }
   }
 
+  async function onWeatherAlertsToggle(checked: boolean) {
+    setError(null);
+    setSaved(false);
+    setWeatherAlerts(checked);
+    setSaving(true);
+    try {
+      const updated = await updateNotificationPrefs({ weatherAlerts: checked });
+      setWeatherAlerts(updated.weatherAlerts !== false);
+      setSaved(true);
+    } catch (err) {
+      setWeatherAlerts(!checked);
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Could not save notification preferences.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function onCategoryToggle(category: WeatherAlertCategory, checked: boolean) {
+    setError(null);
+    setSaved(false);
+    const previous = weatherAlertCategories[category];
+    setWeatherAlertCategories((current) => ({ ...current, [category]: checked }));
+    setSaving(true);
+    try {
+      const updated = await updateNotificationPrefs({
+        weatherAlertCategories: { [category]: checked },
+      });
+      setWeatherAlertCategories({
+        frost: updated.weatherAlertCategories?.frost !== false,
+        sprayWindow: updated.weatherAlertCategories?.sprayWindow !== false,
+        wetSpell: updated.weatherAlertCategories?.wetSpell !== false,
+        drySpell: updated.weatherAlertCategories?.drySpell !== false,
+      });
+      setSaved(true);
+    } catch (err) {
+      setWeatherAlertCategories((current) => ({
+        ...current,
+        [category]: previous,
+      }));
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Could not save notification preferences.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <Card id="notifications">
       <CardTitle>Notifications</CardTitle>
@@ -148,11 +228,14 @@ function NotificationsCard({ user }: { user: AppOutletContext["user"] }) {
               <Badge variant={digestActive ? "default" : "muted"}>
                 Weekly digest: {digestActive ? "On" : "Off"}
               </Badge>
+              <Badge variant={alertsActive ? "default" : "muted"}>
+                Weather alerts: {alertsActive ? "On" : "Off"}
+              </Badge>
             </div>
           </div>
           <p className="mt-1.5 text-xs text-muted">
             {inActiveSeason
-              ? serverDigestDisabled || serverWeatherDisabled
+              ? serverDigestDisabled || serverWeatherDisabled || serverAlertsDisabled
                 ? "An active season is open, though a server environment override currently disables one or more scheduled jobs."
                 : "Daily rain checks and Monday weekly digests are turned on automatically while this season is active."
               : "Daily rain checks and Monday weekly digests are turned off until a season is active. Your preference below will apply automatically when a season starts."}
@@ -164,7 +247,7 @@ function NotificationsCard({ user }: { user: AppOutletContext["user"] }) {
         <p className="mt-4 text-sm text-muted">Loading preferences…</p>
       ) : isViewer ? (
         <p className="mt-4 text-sm text-muted">
-          Viewers don't receive the weekly digest.
+          Viewers don't receive the weekly digest or weather alerts.
         </p>
       ) : loading ? (
         <p className="mt-4 text-sm text-muted">Loading preferences…</p>
@@ -191,6 +274,51 @@ function NotificationsCard({ user }: { user: AppOutletContext["user"] }) {
               </span>
             </span>
           </label>
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border bg-background/50 p-3">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-checked={weatherAlerts}
+              checked={weatherAlerts}
+              disabled={saving}
+              onChange={(event) => void onWeatherAlertsToggle(event.target.checked)}
+              className="mt-0.5 size-5 shrink-0 accent-primary"
+            />
+            <span className="min-w-0">
+              <span className="block font-medium text-foreground">
+                Weather alert emails
+              </span>
+              <span className="mt-0.5 block text-sm text-muted">
+                Receive a combined email when frost, spray-window, wet-spell, or
+                dry-spell rules fire during an active season. Alert sending stays
+                off on the server until an administrator enables it.
+              </span>
+            </span>
+          </label>
+          {weatherAlerts ? (
+            <div className="space-y-2 rounded-lg border border-border bg-background/40 p-3">
+              <p className="text-sm font-medium text-foreground">Alert types</p>
+              {WEATHER_ALERT_CATEGORIES.map((category) => (
+                <label
+                  key={category}
+                  className="flex min-h-11 cursor-pointer items-start gap-3"
+                >
+                  <input
+                    type="checkbox"
+                    checked={weatherAlertCategories[category]}
+                    disabled={saving}
+                    onChange={(event) =>
+                      void onCategoryToggle(category, event.target.checked)
+                    }
+                    className="mt-0.5 size-5 shrink-0 accent-primary"
+                  />
+                  <span className="text-sm text-foreground">
+                    {WEATHER_ALERT_CATEGORY_LABELS[category]}
+                  </span>
+                </label>
+              ))}
+            </div>
+          ) : null}
           {error ? (
             <p className="text-sm font-medium text-health-red" role="alert">
               {error}

@@ -195,6 +195,9 @@ vineyardsRouter.patch("/:id", requireSetup, async (req: Request<{ id: string }>,
   if (body.healthThresholds !== undefined) {
     data.healthThresholds = body.healthThresholds as Prisma.InputJsonValue;
   }
+  if (body.rainThresholdInches !== undefined) {
+    data.rainThresholdInches = new Prisma.Decimal(body.rainThresholdInches);
+  }
   if (body.varietyCatalog !== undefined) {
     data.varietyCatalog = body.varietyCatalog as Prisma.InputJsonValue;
   }
