@@ -20,6 +20,8 @@ import {
   type SeasonMilestonesResponse,
 } from "@vineyard/shared";
 import { ActivityFormDialog } from "@/components/activities/ActivityFormDialog";
+import { HarvestFormDialog } from "@/components/harvests/HarvestFormDialog";
+import { MilestoneLogDialog } from "@/components/tasks/MilestoneLogDialog";
 import { EmptyState } from "@/components/EmptyState";
 import { HealthLegend } from "@/components/HealthLegend";
 import { RowActionPanel } from "@/components/health/RowActionPanel";
@@ -248,6 +250,8 @@ export function DashboardPage() {
   const [highlightRowId, setHighlightRowId] = useState<string | null>(null);
   const weatherOverlayRef = useRef<HTMLDivElement>(null);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [harvestOpen, setHarvestOpen] = useState(false);
+  const [milestoneOpen, setMilestoneOpen] = useState(false);
   const [newSeasonOpen, setNewSeasonOpen] = useState(false);
   const [presetType, setPresetType] = useState<ActivityType | undefined>();
   const [actionError, setActionError] = useState<string | null>(null);
@@ -836,7 +840,7 @@ export function DashboardPage() {
         <VineyardMapDialog
           open={mapOpen}
           onClose={() => setMapOpen(false)}
-          suspend={Boolean(selectedRow) || activityOpen}
+          suspend={Boolean(selectedRow) || activityOpen || harvestOpen || milestoneOpen}
           highlightRowId={highlightRowId}
           subtitle={
             highlightedHealth || highlightedRow ? (
@@ -903,7 +907,7 @@ export function DashboardPage() {
           tasks={readyTasks}
           canWrite={canOperate}
           busy={actionBusy}
-          suspendEscape={activityOpen}
+          suspendEscape={activityOpen || harvestOpen || milestoneOpen}
           error={actionError}
           onClose={() => setSelectedRowId(null)}
           onCompleteTask={(taskId) => {
@@ -933,6 +937,8 @@ export function DashboardPage() {
             setPresetType(type);
             setActivityOpen(true);
           }}
+          onLogHarvest={() => setHarvestOpen(true)}
+          onRecordMilestone={() => setMilestoneOpen(true)}
         />
       ) : null}
 
@@ -944,6 +950,48 @@ export function DashboardPage() {
           presetRowId={selectedRowId ?? undefined}
           open={activityOpen}
           onClose={() => setActivityOpen(false)}
+          onSaved={async () => {
+            await Promise.all([
+              health.reload({ silent: true }),
+              tasks.reload({ silent: true }),
+            ]);
+          }}
+        />
+      ) : null}
+
+      {vineyardId ? (
+        <HarvestFormDialog
+          rows={readyRows}
+          harvest={null}
+          presetRowId={selectedRowId ?? undefined}
+          open={harvestOpen}
+          onClose={() => setHarvestOpen(false)}
+          onSaved={async () => {
+            await Promise.all([
+              health.reload({ silent: true }),
+              harvests.reload({ silent: true }),
+              tasks.reload({ silent: true }),
+            ]);
+          }}
+        />
+      ) : null}
+
+      {vineyardId && selectedRow ? (
+        <MilestoneLogDialog
+          vineyardId={vineyardId}
+          timeZone={
+            rows.state.status === "ready"
+              ? rows.state.vineyard.timezone
+              : "America/Chicago"
+          }
+          varieties={[
+            ...new Set(readyRows.map((row) => row.variety).filter(Boolean)),
+          ].sort((a, b) => a.localeCompare(b))}
+          initialVariety={selectedRow.variety}
+          presetVariety={selectedRow.variety}
+          presetRowId={selectedRow.id}
+          open={milestoneOpen}
+          onClose={() => setMilestoneOpen(false)}
           onSaved={async () => {
             await Promise.all([
               health.reload({ silent: true }),

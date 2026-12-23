@@ -32,6 +32,8 @@ export function MilestoneLogDialog({
   varieties,
   initialMilestone = "bud_break",
   initialVariety = null,
+  presetVariety,
+  presetRowId,
   open,
   onClose,
   onSaved,
@@ -41,6 +43,10 @@ export function MilestoneLogDialog({
   varieties: string[];
   initialMilestone?: PhenologyMilestone;
   initialVariety?: string | null;
+  /** Prefill variety scope from a dashboard row action. */
+  presetVariety?: string | null;
+  /** Optional row context from the dashboard quick-action sheet. */
+  presetRowId?: string;
   open: boolean;
   onClose: () => void;
   onSaved: (result: RecordMilestoneResult) => Promise<void> | void;
@@ -50,7 +56,8 @@ export function MilestoneLogDialog({
 
   const [milestone, setMilestone] =
     useState<PhenologyMilestone>(initialMilestone);
-  const [variety, setVariety] = useState<string>(initialVariety ?? "");
+  const resolvedVariety = presetVariety ?? initialVariety ?? "";
+  const [variety, setVariety] = useState<string>(resolvedVariety);
   const [observedDate, setObservedDate] = useState<string>(todayIsoDate());
   const [notes, setNotes] = useState<string>("");
 
@@ -67,13 +74,13 @@ export function MilestoneLogDialog({
   useEffect(() => {
     if (!open) return;
     setMilestone(initialMilestone);
-    setVariety(initialVariety ?? "");
+    setVariety(presetVariety ?? initialVariety ?? "");
     setObservedDate(todayIsoDate());
     setNotes("");
     setError(null);
     setPreview(null);
     setSelectedShiftIds(new Set());
-  }, [open, initialMilestone, initialVariety]);
+  }, [open, initialMilestone, initialVariety, presetVariety]);
 
   // Live preview of downstream shifts whenever milestone, variety, or date changes
   useEffect(() => {
@@ -212,7 +219,7 @@ export function MilestoneLogDialog({
                   id="milestone-variety"
                   className="mt-1 h-11 w-full rounded-md border border-border bg-card px-3 text-base"
                   value={variety}
-                  disabled={saving}
+                  disabled={saving || Boolean(presetVariety || presetRowId)}
                   onChange={(event) => setVariety(event.target.value)}
                 >
                   <option value="">Whole vineyard</option>

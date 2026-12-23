@@ -8,7 +8,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DORMANT_SWATCH, healthSwatch, isDormantHealth } from "@/lib/health";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useModalFocus } from "@/hooks/useModalFocus";
+import { dueTasksForRow } from "@/lib/dueTasksForRow";
 import { rowLabel, rowSecondaryLabel } from "@/lib/rowLabel";
 
 function isOpenTask(task: ScheduledTask): boolean {
@@ -33,6 +35,8 @@ export function RowActionPanel({
   onClose,
   onCompleteTask,
   onLogWork,
+  onLogHarvest,
+  onRecordMilestone,
 }: {
   row: Row;
   health: RowHealth | null;
@@ -44,14 +48,19 @@ export function RowActionPanel({
   onClose: () => void;
   onCompleteTask: (taskId: string) => void;
   onLogWork: (type?: ActivityType) => void;
+  onLogHarvest: () => void;
+  onRecordMilestone: () => void;
 }) {
   const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
   const [pickedTaskId, setPickedTaskId] = useState("");
+  const [showDueTasks, setShowDueTasks] = useState(false);
 
   const openRowTasks = useMemo(
     () => tasks.filter((task) => task.rowId === row.id && isOpenTask(task)),
     [tasks, row.id],
   );
+  const dueTasks = useMemo(() => dueTasksForRow(tasks, row), [tasks, row]);
 
   const reasons = health?.reasons ?? [];
   const dormant = isDormantHealth(health);
@@ -90,14 +99,10 @@ export function RowActionPanel({
     matchedTasks.length === 0 &&
     unmatchedTaskReasons.length === 0;
 
-  useEffect(() => {
-    if (suspendEscape) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [busy, onClose, suspendEscape]);
+  useModalFocus(panelRef, true, {
+    onEscape: onClose,
+    busy: busy || suspendEscape,
+  });
 
   useEffect(() => {
     if (
@@ -109,28 +114,36 @@ export function RowActionPanel({
     }
   }, [unmatchedTaskReasons.length, openRowTasks, pickedTaskId]);
 
+  useEffect(() => {
+    if (dueTasks[0] && !pickedTaskId) setPickedTaskId(dueTasks[0].id);
+  }, [dueTasks, pickedTaskId]);
+
   return (
     <div
-      className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-foreground/40 px-4 py-8"
+      className="fixed inset-0 z-40 flex items-end justify-center bg-foreground/40 sm:items-start sm:overflow-y-auto sm:px-4 sm:py-8"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-lg"
+        className="max-h-[min(92dvh,44rem)] w-full overflow-y-auto rounded-t-2xl border border-border bg-card p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-lg sm:max-w-lg sm:rounded-xl sm:p-6 sm:pb-6"
       >
+        <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-border sm:hidden" aria-hidden />
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id={titleId} className="text-2xl font-semibold tracking-tight">
               {rowLabel(row)}
             </h2>
-            {rowSecondaryLabel(row) ? (
-              <p className="text-sm text-muted">{rowSecondaryLabel(row)}</p>
-            ) : null}
+            <p className="text-sm text-muted">
+              {[row.name && row.name !== row.code ? row.name : null, row.variety]
+                .filter(Boolean)
+                .join(" · ") || rowSecondaryLabel(row)}
+            </p>
           </div>
           {health ? (
             dormant ? (
@@ -152,6 +165,80 @@ export function RowActionPanel({
             <span className="capitalize">
               {dormant ? "Dormant" : `${health.color} · ${health.score}`}
             </span>
+          </div>
+        ) : null}
+
+        {canWrite ? (
+          <div className="mt-5 grid grid-cols-2 gap-2">
+            <Button type="button" disabled={busy} onClick={() => onLogWork()}>
+              Log Work
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={onLogHarvest}
+            >
+              Log Harvest
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setShowDueTasks((value) => !value)}
+            >
+              Complete Due Task
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={onRecordMilestone}
+            >
+              Record Milestone
+            </Button>
+          </div>
+        ) : (
+          <p className="mt-4 text-sm text-muted">
+            Your role can view this row. Managers and power users can log work.
+          </p>
+        )}
+
+        {canWrite && showDueTasks ? (
+          <div className="mt-3 rounded-md border border-border p-3">
+            {dueTasks.length === 0 ? (
+              <p className="text-sm text-muted">
+                No open tasks for this row or its variety.
+              </p>
+            ) : (
+              <>
+                <label className="text-sm font-medium" htmlFor="row-due-task">
+                  Open tasks for this row
+                </label>
+                <select
+                  id="row-due-task"
+                  className="mt-2 h-11 w-full rounded-md border border-border bg-card px-3 text-base"
+                  value={pickedTaskId}
+                  onChange={(event) => setPickedTaskId(event.target.value)}
+                  disabled={busy}
+                >
+                  {dueTasks.map((task) => (
+                    <option key={task.id} value={task.id}>
+                      {task.title}
+                      {task.rowId ? "" : " · vineyard-wide"}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  className="mt-2 w-full"
+                  disabled={busy || !pickedTaskId}
+                  onClick={() => onCompleteTask(pickedTaskId)}
+                >
+                  Complete selected task
+                </Button>
+              </>
+            )}
           </div>
         ) : null}
 
@@ -191,6 +278,7 @@ export function RowActionPanel({
               key={task.id}
               type="button"
               disabled={busy}
+              className="h-auto min-h-11 whitespace-normal py-2 text-left"
               onClick={() => onCompleteTask(task.id)}
             >
               Complete task: {task.title}
