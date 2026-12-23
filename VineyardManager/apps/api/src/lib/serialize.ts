@@ -225,6 +225,8 @@ export function serializeActivity(
     performedByDisplayName: performedByDisplayName ?? null,
     details: record.details as ActivityDto["details"],
     source: record.source as ActivitySource,
+    hasPhoto: Boolean(record.photoPath),
+    photoContentType: record.photoContentType ?? null,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
     deletedAt: record.deletedAt?.toISOString() ?? null,

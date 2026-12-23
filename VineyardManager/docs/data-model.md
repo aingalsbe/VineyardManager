@@ -134,6 +134,7 @@ The core write path.
 | performedBy | UUID | FK → User |
 | details | JSON | type-specific payload |
 | source | `manual` \| `ai_suggested` \| `imported` \| `weather` | immutable on PATCH |
+| photoPath / photoContentType | string? | optional field photo; file lives under `uploads/activities/<id>/` |
 | createdAt / updatedAt | timestamptz | |
 | deletedAt | timestamptz? | |
 

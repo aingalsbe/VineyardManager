@@ -136,6 +136,9 @@ Work log (not Harvests). Scope for this slice is **vineyard** or **row** only.
 | PATCH | `/activities/{id}` | Operate. Edit `activityType`, `performedAt`, `scopeType` (`vineyard\|row`), `scopeId`, `details` (`source` and `performedBy` immutable; `409 SEASON_LOCKED` if closed season) |
 | DELETE | `/activities/{id}` | Soft-delete (`409 SEASON_LOCKED` if closed season) |
 | POST | `/activities/{id}/restore` | Operate. Restore soft-deleted activity (`409 SEASON_LOCKED` if closed season) |
+| GET | `/vineyards/{vid}/activities/{id}/photo` | Any signed-in user. Serves the work-log photo (`401` when signed out). |
+| POST | `/vineyards/{vid}/activities/{id}/photo` | Operate. Multipart field `file` (PNG/JPEG/WebP, ≤1 MB). Replaces any existing photo. `409 SEASON_LOCKED` on closed-season logs. |
+| DELETE | `/vineyards/{vid}/activities/{id}/photo` | Operate. Removes the photo file and metadata. Soft-deleting the activity keeps the file. |
 
 ## Health and dashboard
 

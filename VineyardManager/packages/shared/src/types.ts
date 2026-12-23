@@ -200,6 +200,8 @@ export interface Activity extends Audited {
   performedByDisplayName?: string | null;
   details: ActivityDetails;
   source: ActivitySource;
+  hasPhoto: boolean;
+  photoContentType?: string | null;
   row?: RowRef | null;
 }
 

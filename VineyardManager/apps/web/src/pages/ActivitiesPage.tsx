@@ -347,6 +347,7 @@ export function ActivitiesPage() {
                         ? (item) => void handleRestore(item)
                         : undefined
                     }
+                    onPhotoChanged={() => reload({ silent: true })}
                   />
                 </li>
               ))}

@@ -864,6 +864,50 @@ export async function updateActivity(
   return body.data;
 }
 
+export function activityPhotoUrl(
+  vineyardId: string,
+  activityId: string,
+  version?: string,
+): string {
+  const query = version ? `?v=${encodeURIComponent(version)}` : "";
+  return `${apiBase}/vineyards/${vineyardId}/activities/${activityId}/photo${query}`;
+}
+
+export async function uploadActivityPhoto(
+  vineyardId: string,
+  activityId: string,
+  file: File,
+): Promise<Activity> {
+  const form = new FormData();
+  form.append("file", file);
+  const path = `/vineyards/${vineyardId}/activities/${activityId}/photo`;
+  const response = await fetch(`${apiBase}${path}`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      "X-Requested-With": "fetch",
+    },
+    body: form,
+  });
+  if (!response.ok) {
+    await throwApiError(response, path);
+  }
+  const body = (await response.json()) as { data: Activity };
+  return body.data;
+}
+
+export async function deleteActivityPhoto(
+  vineyardId: string,
+  activityId: string,
+): Promise<Activity> {
+  const body = await apiJson<{ data: Activity }>(
+    `/vineyards/${vineyardId}/activities/${activityId}/photo`,
+    { method: "DELETE" },
+  );
+  return body.data;
+}
+
 export async function deleteActivity(id: string): Promise<void> {
   await apiJson<{ data: Activity }>(`/activities/${id}`, {
     method: "DELETE",
