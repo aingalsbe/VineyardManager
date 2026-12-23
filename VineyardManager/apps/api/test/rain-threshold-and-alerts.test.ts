@@ -16,6 +16,7 @@ import { renderWeatherAlertEmail } from "../src/modules/alerts/alerts.template.j
 import {
   filterAlertRecipients,
   runWeatherAlertsForAllVineyards,
+  sendTestWeatherAlert,
 } from "../src/modules/alerts/alerts.send.js";
 import { resolveRainThresholdInches } from "../src/modules/weather/weather.service.js";
 import { HttpError } from "../src/middleware/error-handler.js";
@@ -53,6 +54,18 @@ test("rain threshold schema accepts 0.1–3.0 and rejects out-of-range values", 
   );
   assert.equal(
     updateVineyardSchema.safeParse({ rainThresholdInches: 3.1 }).success,
+    false,
+  );
+  assert.equal(
+    updateVineyardSchema.safeParse({ rainThresholdInches: true }).success,
+    false,
+  );
+  assert.equal(
+    updateVineyardSchema.safeParse({ rainThresholdInches: [0.5] }).success,
+    false,
+  );
+  assert.equal(
+    updateVineyardSchema.safeParse({ rainThresholdInches: "0.5" }).success,
     false,
   );
 });
@@ -327,6 +340,31 @@ test("role, opt-out, and .local filtering for weather alerts", () => {
   );
   assert.equal(wantsWeatherAlertEmail(users[4]?.notificationPrefs, "frost"), false);
   assert.equal(wantsWeatherAlertEmail(users[4]?.notificationPrefs, "drySpell"), true);
+});
+
+test("test alert send rejects non-allowlisted recipients even when ALERT_MAIL_MODE=live", async () => {
+  await assert.rejects(
+    () =>
+      sendTestWeatherAlert({
+        vineyardId: "11111111-1111-4111-8111-111111111111",
+        caller: {
+          id: "p",
+          email: "owner@example.test",
+          displayName: "P",
+          role: "power_user",
+          disabledAt: null,
+        },
+        to: "outsider@example.test",
+        mailMode: "live",
+        allowlist: ["allow@example.test"],
+      }),
+    (error: unknown) => {
+      assert.ok(error instanceof HttpError);
+      assert.equal(error.status, 400);
+      assert.equal(error.code, "RECIPIENT_NOT_ALLOWED");
+      return true;
+    },
+  );
 });
 
 test("ALERT_MAIL_MODE=test allowlist gating", () => {
