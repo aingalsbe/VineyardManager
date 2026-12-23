@@ -404,8 +404,8 @@ export function VarietyCatalogCard({
                           onClick={() => void toggleTrait(entry, trait)}
                           className={
                             active
-                              ? "inline-flex min-h-9 items-center rounded-full border border-primary bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-                              : "inline-flex min-h-9 items-center rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-foreground/30 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+                              ? "inline-flex min-h-11 items-center rounded-full border border-primary bg-primary/10 px-3 py-1 text-xs font-semibold text-primary transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-9"
+                              : "inline-flex min-h-11 items-center rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted transition-colors hover:border-foreground/30 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-9"
                           }
                         >
                           {VARIETY_TRAIT_SHORT_LABELS[trait]}

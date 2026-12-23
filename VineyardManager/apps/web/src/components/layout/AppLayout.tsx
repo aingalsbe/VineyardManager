@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Map,
   Menu,
+  MoreHorizontal,
   Settings2,
   SlidersHorizontal,
   X,
@@ -42,6 +43,13 @@ const navItems = [
 
 const secondaryNav = [
   { to: "/settings", label: "Settings", icon: SlidersHorizontal },
+] as const;
+
+const bottomNavItems = [
+  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/tasks", label: "Tasks", icon: CalendarCheck },
+  { to: "/activities", label: "Log Work", icon: ClipboardList },
+  { to: "/harvests", label: "Harvests", icon: Grape },
 ] as const;
 
 export type VineyardLoadStatus = "loading" | "ready" | "empty" | "error";
@@ -270,7 +278,7 @@ export function AppLayout() {
       <Button
         type="button"
         variant="outline"
-        size="sm"
+        size="smTouch"
         className="w-full"
         onClick={() => void onSignOut()}
       >
@@ -379,7 +387,7 @@ export function AppLayout() {
           </div>
         </div>
 
-        <main className="min-h-0 flex-1 px-4 py-6 sm:px-8 lg:flex lg:flex-col lg:overflow-y-auto">
+        <main className="min-h-0 flex-1 px-4 py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-8 lg:flex lg:flex-col lg:overflow-y-auto lg:pb-6">
           <Outlet
             context={
               {
@@ -394,6 +402,50 @@ export function AppLayout() {
           />
         </main>
       </div>
+
+      <nav
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
+        aria-label="Phone"
+      >
+        <ul className="grid grid-cols-5">
+          {bottomNavItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <li key={item.to}>
+                <NavLink
+                  to={item.to}
+                  end={"end" in item ? item.end : undefined}
+                  className={({ isActive }) =>
+                    cn(
+                      "flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset",
+                      isActive ? "text-primary" : "text-muted",
+                    )
+                  }
+                >
+                  <Icon className="size-5" aria-hidden />
+                  {item.label}
+                </NavLink>
+              </li>
+            );
+          })}
+          <li>
+            <button
+              type="button"
+              className={cn(
+                "flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset",
+                drawerOpen ? "text-primary" : "text-muted",
+              )}
+              aria-label="More"
+              aria-expanded={drawerOpen}
+              aria-controls={drawerId}
+              onClick={() => setDrawerOpen(true)}
+            >
+              <MoreHorizontal className="size-5" aria-hidden />
+              More
+            </button>
+          </li>
+        </ul>
+      </nav>
     </div>
   );
 }

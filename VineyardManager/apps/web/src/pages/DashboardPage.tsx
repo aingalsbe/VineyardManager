@@ -1084,7 +1084,7 @@ function RecentHarvestItem({
             label={label}
             title={title}
             onSelect={onSelectRow}
-            className="min-h-9 text-sm"
+            className="min-h-11 text-sm"
           >
             {label}
           </RowLink>
