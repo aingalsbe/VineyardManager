@@ -169,6 +169,7 @@ export function HarvestFormDialog({
               id="harvest-row"
               className="h-11 w-full rounded-md border border-border bg-card px-3 text-base"
               value={values.rowId}
+              disabled={!harvest && Boolean(presetRowId)}
               onChange={(event) => setField("rowId", event.target.value)}
             >
               <option value="">Select a row</option>

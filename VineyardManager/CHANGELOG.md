@@ -6,9 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [1.4.0] — 2026-12-23
 
-Configurable rain-check threshold, rain-logged watering labels, timely weather / frost alert emails, and an installable PWA with phone bottom nav.
+Configurable rain-check threshold, rain-logged watering labels, timely weather / frost alert emails, an installable PWA with phone bottom nav, and one-tap row quick actions.
 
 ### Added
+- **One-tap row quick-action sheet (Slice B):** Tapping a Dashboard map row opens a phone bottom sheet (centered dialog on desktop) with Log Work, Log Harvest, Complete Due Task, and Record Milestone, prefilled for that row and variety. Complete Due Task lists the row's open tasks plus matching vineyard-wide tasks. Viewers stay read-only.
 - **Installable PWA, phone bottom nav & 44px touch targets (Slice A):** Web app manifest, iOS home-screen tags, 192/512/maskable/apple-touch icons, and a service worker that caches only hashed `/assets/*` plus the app shell (network-first navigations; `/api/*` never cached). Phones get a bottom nav (`Dashboard`, `Tasks`, `Log Work`, `Harvests`, `More`) with safe-area padding. Remaining sub-44px mobile targets (Sign out, Metrics toggles, map zoom, Setup chips) are bumped to 44px.
 - **Configurable rain threshold (Slice D):** `Vineyard.rainThresholdInches` (default `0.50`, range `0.1`–`3.0`) editable in Setup by Power Users. The daily rain check uses the vineyard value (falls back to `0.5"`). Weather-sourced watering activities show an `Auto: rain X in` badge, and Metrics notes rain-logged vs. manual watering.
 - **Weather & frost alert emails (Slice E):** After the daily rain check and climate-pace refresh, approved categories (`frost`, `sprayWindow`, `wetSpell`, `drySpell`) can email Managers and Power Users. Combined per recipient, deduped via `alert_logs`, with a 3-day per-category cooldown unless severity escalates. Prefs live in Settings. Safe rollout: `ALERT_CRON_ENABLED` defaults `false` and `ALERT_MAIL_MODE` defaults `test` (allowlist). Power User preview / send-test endpoints. Email CTA opens `/tasks?pace=shifts`.
