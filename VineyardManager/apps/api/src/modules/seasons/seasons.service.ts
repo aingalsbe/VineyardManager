@@ -656,7 +656,7 @@ export async function closeSeason(
   seasonId: string,
   input: {
     previewToken: string;
-    actorId: string;
+    actorId: string | null;
     asOf?: Date;
   },
 ): Promise<CloseSeasonResult> {
@@ -1042,7 +1042,7 @@ export async function createNewSeason(
     }>;
     varietyHarvestTags?: VarietyHarvestTags;
     varietyProfiles?: VarietyProfiles;
-    actorId: string;
+    actorId: string | null;
     now?: Date;
   },
 ): Promise<NewSeasonResult> {
@@ -1229,6 +1229,67 @@ export async function createNewSeason(
       promotedFromPlanned,
       createdTaskCount,
     };
+  });
+}
+
+/**
+ * Internal close used by the calendar-year rollover scheduler.
+ * Reuses closeSeason with a freshly computed preview token and a null actor.
+ */
+export async function autoCloseSeason(
+  vineyardId: string,
+  seasonId: string,
+  now: Date = new Date(),
+): Promise<CloseSeasonResult> {
+  const preview = await getCloseSeasonPreview(vineyardId, seasonId, now);
+  return closeSeason(vineyardId, seasonId, {
+    previewToken: preview.previewToken,
+    actorId: null,
+    asOf: now,
+  });
+}
+
+/**
+ * Internal new-season start used by the calendar-year rollover scheduler.
+ * If the planned season already has tasks, keep only those. Otherwise seed
+ * the default location-based calendar with every task checked.
+ */
+export async function autoStartSeason(
+  vineyardId: string,
+  now: Date = new Date(),
+): Promise<NewSeasonResult> {
+  const preview = await getNewSeasonPreview(vineyardId);
+  let existingTaskCount = 0;
+  if (preview.plannedSeasonId) {
+    existingTaskCount = await prisma.task.count({
+      where: {
+        vineyardId,
+        seasonId: preview.plannedSeasonId,
+        deletedAt: null,
+      },
+    });
+  }
+
+  const tasks =
+    existingTaskCount > 0
+      ? []
+      : preview.tasks.map((task) => ({
+          templateKey: task.templateKey,
+          dueDate: task.dueDate,
+          checked: true,
+          title: task.title,
+          body: task.body,
+          relatedActivityType: task.relatedActivityType,
+          stage: task.stage,
+          variety: task.variety ?? null,
+          scheduleMeta: task.scheduleMeta ?? null,
+        }));
+
+  return createNewSeason(vineyardId, {
+    year: preview.year,
+    tasks,
+    actorId: null,
+    now,
   });
 }
 

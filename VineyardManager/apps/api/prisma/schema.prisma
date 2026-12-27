@@ -107,6 +107,8 @@ model Vineyard {
   healthThresholds   Json      @map("health_thresholds")
   /// Daily rain-check auto-watering threshold in inches (default 0.50).
   rainThresholdInches Decimal  @default(0.50) @map("rain_threshold_inches") @db.Decimal(4, 2)
+  /// When true, the calendar-year rollover scheduler may auto-close/open seasons.
+  autoRolloverEnabled Boolean  @default(false) @map("auto_rollover_enabled")
   varietyCatalog     Json      @default("[]") @map("variety_catalog")
   varietyHarvestTags Json      @default("{}") @map("variety_harvest_tags")
   varietyProfiles    Json      @default("{}") @map("variety_profiles")

@@ -248,6 +248,7 @@ export const updateVineyardSchema = z
       .min(0.1, "Rain threshold must be at least 0.1 inches")
       .max(3.0, "Rain threshold must be at most 3.0 inches")
       .optional(),
+    autoRolloverEnabled: z.boolean().optional(),
     varietyCatalog: varietyCatalogSchema.optional(),
     varietyHarvestTags: vineyardVarietyHarvestTagsSchema.optional(),
     varietyProfiles: varietyProfilesSchema.optional(),
@@ -262,6 +263,7 @@ export const updateVineyardSchema = z
       value.rowLayout !== undefined ||
       value.healthThresholds !== undefined ||
       value.rainThresholdInches !== undefined ||
+      value.autoRolloverEnabled !== undefined ||
       value.varietyCatalog !== undefined ||
       value.varietyHarvestTags !== undefined ||
       value.varietyProfiles !== undefined,

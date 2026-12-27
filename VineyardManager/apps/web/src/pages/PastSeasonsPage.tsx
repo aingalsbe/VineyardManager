@@ -109,7 +109,9 @@ export function PastSeasonsPage() {
                     <p className="mt-1 text-sm text-muted">
                       {[
                         seasonStartLine(season),
-                        season.closedAt ? seasonClosedLine(season.closedAt) : null,
+                        season.closedAt
+                          ? seasonClosedLine(season.closedAt, season.closedBy)
+                          : null,
                       ]
                         .filter(Boolean)
                         .join(" · ")}

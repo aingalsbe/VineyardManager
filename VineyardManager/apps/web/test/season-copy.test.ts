@@ -54,6 +54,23 @@ test("closed line has no duplicate 'Closed' prefix", () => {
   assert.equal(seasonClosedLine(null), "Closed");
 });
 
+test("null startedBy/closedBy labels automatic rollover", () => {
+  assert.equal(
+    seasonStartLine(
+      s({
+        status: "active",
+        startedAt: "2027-01-01T18:00:00.000Z",
+        startedBy: null,
+      }),
+    ),
+    "Started automatically Jan 1, 2027",
+  );
+  assert.equal(
+    seasonClosedLine("2026-12-31T23:55:00.000Z", null),
+    "Closed automatically Dec 31, 2026",
+  );
+});
+
 test("start season label is dynamic", () => {
   assert.equal(startSeasonLabel(2027), "Start 2027 season");
   assert.equal(startSeasonLabel(null), "Start season");

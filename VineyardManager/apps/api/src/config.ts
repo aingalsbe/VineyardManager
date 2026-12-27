@@ -66,6 +66,12 @@ export const config = {
   mailTimeoutMs: parseMailTimeoutMs(process.env.MAIL_TIMEOUT_MS),
   /** Daily Open-Meteo rain check at 6:15 AM America/Chicago (runs only during an active season). Set WEATHER_CRON_ENABLED=false to disable. */
   weatherCronEnabled: (process.env.WEATHER_CRON_ENABLED ?? "true").toLowerCase() !== "false",
+  /**
+   * Automatic calendar-year season rollover. Defaults OFF so production stays
+   * safe until explicitly enabled. Missing env must not fail startup.
+   */
+  seasonAutoRolloverEnabled:
+    (process.env.SEASON_AUTO_ROLLOVER_ENABLED ?? "false").toLowerCase() === "true",
   /** Weekly digest cron (Mon 6:30 AM America/Chicago; runs only during an active season). Set DIGEST_CRON_ENABLED=false to disable. */
   digestCronEnabled: (process.env.DIGEST_CRON_ENABLED ?? "true").toLowerCase() !== "false",
   /**

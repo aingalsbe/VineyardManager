@@ -10,6 +10,10 @@ import {
   stopSeasonSummaryMailWorker,
 } from "./modules/seasons/season-summary-mail.js";
 import {
+  startSeasonAutoRolloverScheduler,
+  stopSeasonAutoRolloverScheduler,
+} from "./modules/seasons/seasons.scheduler.js";
+import {
   startWeatherScheduler,
   stopWeatherScheduler,
 } from "./modules/weather/weather.scheduler.js";
@@ -21,6 +25,7 @@ const server = app.listen(config.port, () => {
   startWeatherScheduler();
   startDigestScheduler();
   startSeasonSummaryMailWorker();
+  startSeasonAutoRolloverScheduler();
 });
 
 let shuttingDown = false;
@@ -41,6 +46,7 @@ async function shutdown(signal: string): Promise<void> {
       stopWeatherScheduler(),
       stopDigestScheduler(),
       stopSeasonSummaryMailWorker(),
+      stopSeasonAutoRolloverScheduler(),
     ]);
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
