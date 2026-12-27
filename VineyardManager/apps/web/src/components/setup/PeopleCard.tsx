@@ -9,8 +9,18 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
+import { DiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
+import {
+  FormDialogBody,
+  FormDialogOverlay,
+  FormDialogPanel,
+} from "@/components/ui/form-dialog-overlay";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  formSnapshotsDiffer,
+  useUnsavedDialogClose,
+} from "@/hooks/useUnsavedDialogClose";
 import { useVineyardUsers } from "@/hooks/useVineyardUsers";
 import {
   ApiError,
@@ -290,6 +300,14 @@ function InvitePersonDialog({
     temporaryPassword: string;
   } | null>(null);
   const [copied, setCopied] = useState(false);
+  const dirty =
+    !result &&
+    formSnapshotsDiffer(
+      { email, displayName, role },
+      { email: "", displayName: "", role: "manager" },
+    );
+  const { requestClose, discardOpen, confirmDiscard, cancelDiscard } =
+    useUnsavedDialogClose({ dirty, busy: saving, onClose });
 
   useEffect(() => {
     if (!open) return;
@@ -306,11 +324,11 @@ function InvitePersonDialog({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !saving) onClose();
+      if (event.key === "Escape" && !saving && !discardOpen) requestClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, saving, onClose]);
+  }, [open, saving, discardOpen, requestClose]);
 
   if (!open) return null;
 
@@ -357,19 +375,10 @@ function InvitePersonDialog({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-foreground/40 px-4 py-8"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !saving) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-lg"
-      >
+    <>
+    <FormDialogOverlay onBackdropMouseDown={requestClose}>
+      <FormDialogPanel labelledBy={titleId} className="max-w-lg">
+        <FormDialogBody>
         {result ? (
           <>
             <h2 id={titleId} className="text-2xl font-semibold tracking-tight">
@@ -466,14 +475,14 @@ function InvitePersonDialog({
                 </p>
               ) : null}
               <div className="flex justify-end gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={onClose}
-                  disabled={saving}
-                >
-                  Cancel
-                </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={requestClose}
+                disabled={saving}
+              >
+                Cancel
+              </Button>
                 <Button type="submit" disabled={saving}>
                   {saving ? "Inviting…" : "Invite"}
                 </Button>
@@ -481,7 +490,14 @@ function InvitePersonDialog({
             </form>
           </>
         )}
-      </div>
-    </div>
+        </FormDialogBody>
+      </FormDialogPanel>
+    </FormDialogOverlay>
+    <DiscardChangesDialog
+      open={discardOpen}
+      onKeepEditing={cancelDiscard}
+      onDiscard={confirmDiscard}
+    />
+    </>
   );
 }

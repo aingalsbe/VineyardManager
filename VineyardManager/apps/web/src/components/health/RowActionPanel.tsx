@@ -120,7 +120,7 @@ export function RowActionPanel({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-foreground/40 sm:items-start sm:overflow-y-auto sm:px-4 sm:py-8"
+      className="fixed inset-0 z-40 flex items-end justify-center overflow-hidden bg-foreground/40 sm:items-start sm:px-4 sm:py-8"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onClose();
@@ -131,7 +131,7 @@ export function RowActionPanel({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="max-h-[min(92dvh,44rem)] w-full overflow-y-auto rounded-t-2xl border border-border bg-card p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-lg sm:max-w-lg sm:rounded-xl sm:p-6 sm:pb-6"
+        className="max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl border border-border bg-card p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-lg sm:max-w-lg sm:rounded-xl sm:p-6 sm:pb-6"
       >
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-border sm:hidden" aria-hidden />
         <div className="flex items-start justify-between gap-3">

@@ -6,11 +6,21 @@ import {
   type Row,
   type YieldUnit,
 } from "@vineyard/shared";
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { DiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
+import {
+  FormDialogBody,
+  FormDialogOverlay,
+  FormDialogPanel,
+} from "@/components/ui/form-dialog-overlay";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  formSnapshotsDiffer,
+  useUnsavedDialogClose,
+} from "@/hooks/useUnsavedDialogClose";
 import { ApiError, createHarvest, updateHarvest } from "@/lib/api";
 import { rowLabel } from "@/lib/rowLabel";
 
@@ -72,6 +82,14 @@ export function HarvestFormDialog({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const baseline = useMemo(
+    () =>
+      harvest ? valuesFromHarvest(harvest) : emptyValues(presetRowId ?? ""),
+    [harvest, presetRowId],
+  );
+  const dirty = formSnapshotsDiffer(values, baseline);
+  const { requestClose, discardOpen, confirmDiscard, cancelDiscard } =
+    useUnsavedDialogClose({ dirty, busy: saving, onClose });
 
   useEffect(() => {
     if (!open) return;
@@ -87,11 +105,11 @@ export function HarvestFormDialog({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !saving) onClose();
+      if (event.key === "Escape" && !saving && !discardOpen) requestClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, saving, onClose]);
+  }, [open, saving, discardOpen, requestClose]);
 
   if (!open) return null;
 
@@ -143,19 +161,10 @@ export function HarvestFormDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-foreground/40 px-4 py-8"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !saving) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-lg"
-      >
+    <>
+    <FormDialogOverlay onBackdropMouseDown={requestClose}>
+      <FormDialogPanel labelledBy={titleId} className="max-w-lg">
+        <FormDialogBody>
         <h2 id={titleId} className="text-2xl font-semibold tracking-tight">
           {harvest ? "Edit harvest" : "Record harvest"}
         </h2>
@@ -259,7 +268,7 @@ export function HarvestFormDialog({
             <Button
               type="button"
               variant="outline"
-              onClick={onClose}
+              onClick={requestClose}
               disabled={saving}
             >
               Cancel
@@ -269,8 +278,15 @@ export function HarvestFormDialog({
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+        </FormDialogBody>
+      </FormDialogPanel>
+    </FormDialogOverlay>
+    <DiscardChangesDialog
+      open={discardOpen}
+      onKeepEditing={cancelDiscard}
+      onDiscard={confirmDiscard}
+    />
+    </>
   );
 }
 
