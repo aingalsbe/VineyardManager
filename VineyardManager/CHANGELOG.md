@@ -4,6 +4,20 @@ All notable changes to Vineyard Manager are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] — 2026-12-26
+
+Dialog inner scrolling and unsaved-changes guards, a Rows page **View map** button, a 21-day Recent rainfall view with User Guide FAQ, and optional automatic calendar-year season rollover ([PR #11](https://github.com/aingalsbe/VineyardManager/pull/11)).
+
+### Added
+- **Dialog inner scrolling & unsaved-changes guard (Slice 1):** Form overlays keep the panel at `max-h-[90dvh]` with its own inner scroll. Backdrop click, Escape, and Cancel prompt before discarding unsaved edits. Unmodified dialogs still close cleanly.
+- **Rows page View map (Slice 2):** Rows has a **View map** button that opens the existing vineyard health map dialog. Viewers get a read-only map.
+- **Recent rainfall & User Guide FAQ (Slice 3):** Dashboard weather and Metrics show the last 21 days of daily rainfall from `GET /weather/history`, marking days that met or exceeded the vineyard rain threshold. The User Guide FAQ explains the 6:15 AM CT Open-Meteo check, the Setup threshold, and that automatic logging runs only while a season is active.
+- **Optional automatic calendar-year season rollover (Slice 4):** Power Users can enable per-vineyard `autoRolloverEnabled`. The scheduler runs only when `SEASON_AUTO_ROLLOVER_ENABLED=true` (default `false`; missing from `api.env` does not fail startup). In the vineyard timezone it auto-closes on/after Dec 31 23:55 and auto-opens on/after Jan 1 while dormant, unless a season was manually reopened after year-end. Planned seasons that already have tasks keep those tasks; empty seasons seed the default calendar.
+
+### Database Migrations
+- `20261227010000_add_auto_rollover_enabled` — `Vineyard.autoRolloverEnabled` (`auto_rollover_enabled`, default `false`).
+This migration is purely additive and preserves existing partial unique indexes.
+
 ## [1.4.0] — 2026-12-23
 
 Configurable rain threshold and rain-logged watering, timely weather and frost alert emails, an installable PWA with phone bottom nav, one-tap row quick actions, field photo notes on work logs, and an in-app User Guide & Quick FAQ ([PR #10](https://github.com/aingalsbe/VineyardManager/pull/10)).
