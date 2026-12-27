@@ -24,10 +24,20 @@ import {
   type ReactNode,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { DiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
+import {
+  FormDialogBody,
+  FormDialogOverlay,
+  FormDialogPanel,
+} from "@/components/ui/form-dialog-overlay";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useModalFocus } from "@/hooks/useModalFocus";
+import {
+  formSnapshotsDiffer,
+  useUnsavedDialogClose,
+} from "@/hooks/useUnsavedDialogClose";
 import {
   ApiError,
   createActivityWithMeta,
@@ -222,7 +232,25 @@ export function ActivityFormDialog({
   }, [topMatchId, matchingTasks]);
 
   const panelRef = useRef<HTMLDivElement>(null);
-  useModalFocus(panelRef, open, { onEscape: onClose, busy: saving });
+  const baseline = useMemo(() => {
+    if (activity) return valuesFromActivity(activity);
+    const next = emptyValues(presetType);
+    if (presetRowId) {
+      next.scopeType = "row";
+      next.rowId = presetRowId;
+    }
+    return next;
+  }, [activity, presetType, presetRowId]);
+  const dirty =
+    formSnapshotsDiffer(values, baseline) ||
+    photoFile !== null ||
+    (!isEditing && (!markTaskComplete || (topMatchId !== "" && selectedTaskId !== topMatchId)));
+  const { requestClose, discardOpen, confirmDiscard, cancelDiscard } =
+    useUnsavedDialogClose({ dirty, busy: saving, onClose });
+  useModalFocus(panelRef, open, {
+    onEscape: discardOpen ? undefined : requestClose,
+    busy: saving,
+  });
 
   if (!open) return null;
 
@@ -350,21 +378,10 @@ export function ActivityFormDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-foreground/40 px-4 py-8"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !saving) onClose();
-      }}
-    >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-lg outline-none"
-      >
+    <>
+    <FormDialogOverlay onBackdropMouseDown={requestClose}>
+      <FormDialogPanel panelRef={panelRef} labelledBy={titleId} className="max-w-lg">
+        <FormDialogBody>
         <h2 id={titleId} className="text-2xl font-semibold tracking-tight">
           {isEditing ? "Edit work entry" : "Log work"}
         </h2>
@@ -564,7 +581,7 @@ export function ActivityFormDialog({
               type="button"
               variant="outline"
               className="w-full sm:w-auto"
-              onClick={onClose}
+              onClick={requestClose}
               disabled={saving}
             >
               Cancel
@@ -574,8 +591,15 @@ export function ActivityFormDialog({
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+        </FormDialogBody>
+      </FormDialogPanel>
+    </FormDialogOverlay>
+    <DiscardChangesDialog
+      open={discardOpen}
+      onKeepEditing={cancelDiscard}
+      onDiscard={confirmDiscard}
+    />
+    </>
   );
 }
 

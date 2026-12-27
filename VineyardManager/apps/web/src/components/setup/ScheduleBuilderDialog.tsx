@@ -11,7 +11,12 @@ import { CalendarClock, CheckCircle2, Link2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { useModalFocus } from "@/hooks/useModalFocus";
+import {
+  formSnapshotsDiffer,
+  useUnsavedDialogClose,
+} from "@/hooks/useUnsavedDialogClose";
 import {
   ApiError,
   applyActiveSchedule,
@@ -55,8 +60,28 @@ export function ScheduleBuilderDialog({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [baselineTasks, setBaselineTasks] = useState<NewSeasonSuggestedTask[]>(
+    [],
+  );
+  const dirty = formSnapshotsDiffer(
+    tasks.map((t) => ({
+      templateKey: t.templateKey,
+      checked: t.checked,
+      dueDate: t.dueDate,
+    })),
+    baselineTasks.map((t) => ({
+      templateKey: t.templateKey,
+      checked: t.checked,
+      dueDate: t.dueDate,
+    })),
+  );
+  const { requestClose, discardOpen, confirmDiscard, cancelDiscard } =
+    useUnsavedDialogClose({ dirty, busy: submitting, onClose });
 
-  useModalFocus(panelRef, open, { onEscape: onClose, busy: submitting });
+  useModalFocus(panelRef, open, {
+    onEscape: discardOpen ? undefined : requestClose,
+    busy: submitting,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -66,11 +91,14 @@ export function ScheduleBuilderDialog({
     setSubmitError(null);
     setPreview(null);
     setTasks([]);
+    setBaselineTasks([]);
 
     getActiveSchedulePreview(vineyardId, controller.signal)
       .then((data) => {
         setPreview(data);
-        setTasks(data.tasks.map((t) => ({ ...t })));
+        const nextTasks = data.tasks.map((t) => ({ ...t }));
+        setTasks(nextTasks);
+        setBaselineTasks(nextTasks.map((t) => ({ ...t })));
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -155,12 +183,14 @@ export function ScheduleBuilderDialog({
 
   if (!open) return null;
 
-  return createPortal(
+  return (
+    <>
+      {createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/45 p-3 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-foreground/45 p-3 sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !submitting) onClose();
+        if (event.target === event.currentTarget && !submitting) requestClose();
       }}
     >
       <div
@@ -169,7 +199,7 @@ export function ScheduleBuilderDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl outline-none"
+        className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl outline-none"
       >
         <div className="border-b border-border px-5 py-4">
           <div className="flex items-center gap-2 text-sm font-medium text-primary">
@@ -388,7 +418,7 @@ export function ScheduleBuilderDialog({
               variant="outline"
               className="w-full sm:w-auto"
               disabled={submitting}
-              onClick={onClose}
+              onClick={requestClose}
             >
               Cancel
             </Button>
@@ -410,7 +440,14 @@ export function ScheduleBuilderDialog({
         </div>
       </div>
     </div>,
-    document.body,
+        document.body,
+      )}
+      <DiscardChangesDialog
+        open={discardOpen}
+        onKeepEditing={cancelDiscard}
+        onDiscard={confirmDiscard}
+      />
+    </>
   );
 }
 

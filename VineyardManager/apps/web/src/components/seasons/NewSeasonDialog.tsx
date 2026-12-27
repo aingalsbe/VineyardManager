@@ -15,7 +15,12 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { useModalFocus } from "@/hooks/useModalFocus";
+import {
+  formSnapshotsDiffer,
+  useUnsavedDialogClose,
+} from "@/hooks/useUnsavedDialogClose";
 import {
   ApiError,
   createNewSeason,
@@ -43,6 +48,10 @@ export function NewSeasonDialog({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [baselineTasks, setBaselineTasks] = useState<NewSeasonSuggestedTask[]>(
+    [],
+  );
+  const [baselineTags, setBaselineTags] = useState<VarietyHarvestTags>({});
 
   useEffect(() => {
     if (!open) return;
@@ -55,11 +64,13 @@ export function NewSeasonDialog({
         if (controller.signal.aborted) return;
         setPreview(data);
         setTasks(data.tasks);
+        setBaselineTasks(data.tasks.map((t) => ({ ...t })));
         const initialTags: VarietyHarvestTags = {};
         for (const v of data.varieties) {
           if (v.currentTag) initialTags[v.name] = v.currentTag;
         }
         setConfirmedTags(initialTags);
+        setBaselineTags({ ...initialTags });
         setLoading(false);
       })
       .catch((err) => {
@@ -75,7 +86,25 @@ export function NewSeasonDialog({
   }, [open, vineyardId]);
 
   const panelRef = useRef<HTMLDivElement>(null);
-  useModalFocus(panelRef, open, { onEscape: onClose, busy: submitting });
+  const dirty =
+    formSnapshotsDiffer(
+      tasks.map((t) => ({
+        templateKey: t.templateKey,
+        checked: t.checked,
+        dueDate: t.dueDate,
+      })),
+      baselineTasks.map((t) => ({
+        templateKey: t.templateKey,
+        checked: t.checked,
+        dueDate: t.dueDate,
+      })),
+    ) || formSnapshotsDiffer(confirmedTags, baselineTags);
+  const { requestClose, discardOpen, confirmDiscard, cancelDiscard } =
+    useUnsavedDialogClose({ dirty, busy: submitting, onClose });
+  useModalFocus(panelRef, open, {
+    onEscape: discardOpen ? undefined : requestClose,
+    busy: submitting,
+  });
 
   const grouped = useMemo(() => {
     const byStage = new Map<CalendarStage, NewSeasonSuggestedTask[]>();
@@ -160,12 +189,14 @@ export function NewSeasonDialog({
     }
   }
 
-  return createPortal(
+  return (
+    <>
+      {createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 sm:items-center sm:p-6"
+      className="fixed inset-0 z-50 flex items-end justify-center overflow-hidden bg-foreground/40 sm:items-center sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !submitting) onClose();
+        if (event.target === event.currentTarget && !submitting) requestClose();
       }}
     >
       <div
@@ -396,7 +427,7 @@ export function NewSeasonDialog({
               variant="outline"
               className="w-full sm:w-auto"
               disabled={submitting}
-              onClick={onClose}
+              onClick={requestClose}
             >
               Cancel
             </Button>
@@ -412,6 +443,13 @@ export function NewSeasonDialog({
         </div>
       </div>
     </div>,
-    document.body,
+        document.body,
+      )}
+      <DiscardChangesDialog
+        open={discardOpen}
+        onKeepEditing={cancelDiscard}
+        onDiscard={confirmDiscard}
+      />
+    </>
   );
 }

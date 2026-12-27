@@ -15,7 +15,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { DiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { useModalFocus } from "@/hooks/useModalFocus";
+import {
+  formSnapshotsDiffer,
+  useUnsavedDialogClose,
+} from "@/hooks/useUnsavedDialogClose";
 import { ApiError, previewMilestone, recordMilestone } from "@/lib/api";
 import { formatShortDate } from "@/lib/format";
 
@@ -68,8 +73,29 @@ export function MilestoneLogDialog({
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dirty = formSnapshotsDiffer(
+    {
+      milestone,
+      variety,
+      observedDate,
+      notes,
+      shifts: [...selectedShiftIds].sort(),
+    },
+    {
+      milestone: initialMilestone,
+      variety: presetVariety ?? initialVariety ?? "",
+      observedDate: todayIsoDate(),
+      notes: "",
+      shifts: preview ? preview.suggestedShifts.map((s) => s.id).sort() : [],
+    },
+  );
+  const { requestClose, discardOpen, confirmDiscard, cancelDiscard } =
+    useUnsavedDialogClose({ dirty, busy: saving, onClose });
 
-  useModalFocus(panelRef, open, { onEscape: onClose, busy: saving });
+  useModalFocus(panelRef, open, {
+    onEscape: discardOpen ? undefined : requestClose,
+    busy: saving,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -158,12 +184,12 @@ export function MilestoneLogDialog({
     }
   }
 
-  return createPortal(
+  const dialog = createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/45 p-3 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-foreground/45 p-3 sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !saving) onClose();
+        if (event.target === event.currentTarget && !saving) requestClose();
       }}
     >
       <div
@@ -172,7 +198,7 @@ export function MilestoneLogDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl outline-none"
+        className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl outline-none"
       >
         <div className="border-b border-border px-5 py-4">
           <div className="flex items-center gap-2 text-sm font-medium text-primary">
@@ -346,7 +372,7 @@ export function MilestoneLogDialog({
               variant="outline"
               className="w-full sm:w-auto"
               disabled={saving}
-              onClick={onClose}
+              onClick={requestClose}
             >
               Cancel
             </Button>
@@ -366,5 +392,16 @@ export function MilestoneLogDialog({
       </div>
     </div>,
     document.body,
+  );
+
+  return (
+    <>
+      {dialog}
+      <DiscardChangesDialog
+        open={discardOpen}
+        onKeepEditing={cancelDiscard}
+        onDiscard={confirmDiscard}
+      />
+    </>
   );
 }

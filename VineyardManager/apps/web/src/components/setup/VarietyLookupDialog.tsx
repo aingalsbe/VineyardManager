@@ -25,7 +25,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { DiscardChangesDialog } from "@/components/ui/discard-changes-dialog";
 import { useModalFocus } from "@/hooks/useModalFocus";
+import {
+  formSnapshotsDiffer,
+  useUnsavedDialogClose,
+} from "@/hooks/useUnsavedDialogClose";
 import { ApiError, lookupVarietyProfile } from "@/lib/api";
 
 const MODE_LABELS: Record<VarietyLookupResult["mode"], string> = {
@@ -66,9 +71,25 @@ export function VarietyLookupDialog({
 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState({
+    budBreak: "" as VarietyBudBreakTiming | "",
+    harvest: "" as VarietyHarvestTiming | "",
+    traits: [] as VarietyTrait[],
+    notes: "",
+    source: "",
+  });
+  const dirty = formSnapshotsDiffer(
+    { budBreak, harvest, traits: [...traits].sort(), notes, source },
+    {
+      ...baseline,
+      traits: [...baseline.traits].sort(),
+    },
+  );
+  const { requestClose, discardOpen, confirmDiscard, cancelDiscard } =
+    useUnsavedDialogClose({ dirty, busy: saving, onClose });
 
   useModalFocus(panelRef, open, {
-    onEscape: onClose,
+    onEscape: discardOpen ? undefined : requestClose,
     busy: saving,
   });
 
@@ -86,20 +107,40 @@ export function VarietyLookupDialog({
     setTraits(existingProfile?.traits ? [...existingProfile.traits] : []);
     setNotes(existingProfile?.notes ?? "");
     setSource(existingProfile?.source ?? "");
+    setBaseline({
+      budBreak: existingProfile?.budBreak ?? "",
+      harvest: existingProfile?.harvest ?? "",
+      traits: existingProfile?.traits ? [...existingProfile.traits] : [],
+      notes: existingProfile?.notes ?? "",
+      source: existingProfile?.source ?? "",
+    });
 
     lookupVarietyProfile(vineyardId, variety, controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
         setResult(data);
-        setBudBreak(data.suggested.budBreak ?? existingProfile?.budBreak ?? "");
-        setHarvest(data.suggested.harvest ?? existingProfile?.harvest ?? "");
-        setTraits(
+        const nextBudBreak =
+          data.suggested.budBreak ?? existingProfile?.budBreak ?? "";
+        const nextHarvest =
+          data.suggested.harvest ?? existingProfile?.harvest ?? "";
+        const nextTraits =
           data.mode === "manual_empty" && existingProfile?.traits
             ? [...existingProfile.traits]
-            : [...data.suggested.traits],
-        );
-        setNotes(data.suggested.notes || existingProfile?.notes || "");
-        setSource(data.suggested.source || "");
+            : [...data.suggested.traits];
+        const nextNotes = data.suggested.notes || existingProfile?.notes || "";
+        const nextSource = data.suggested.source || "";
+        setBudBreak(nextBudBreak);
+        setHarvest(nextHarvest);
+        setTraits(nextTraits);
+        setNotes(nextNotes);
+        setSource(nextSource);
+        setBaseline({
+          budBreak: nextBudBreak,
+          harvest: nextHarvest,
+          traits: nextTraits,
+          notes: nextNotes,
+          source: nextSource,
+        });
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
@@ -159,12 +200,14 @@ export function VarietyLookupDialog({
     }
   }
 
-  return createPortal(
+  return (
+    <>
+      {createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/45 p-3 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-foreground/45 p-3 sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !saving) onClose();
+        if (event.target === event.currentTarget && !saving) requestClose();
       }}
     >
       <div
@@ -173,7 +216,7 @@ export function VarietyLookupDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl outline-none"
+        className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl outline-none"
       >
         <div className="border-b border-border px-5 py-4">
           <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-primary">
@@ -388,7 +431,7 @@ export function VarietyLookupDialog({
               variant="outline"
               className="w-full sm:w-auto"
               disabled={saving}
-              onClick={onClose}
+              onClick={requestClose}
             >
               Cancel
             </Button>
@@ -407,6 +450,13 @@ export function VarietyLookupDialog({
         </form>
       </div>
     </div>,
-    document.body,
+        document.body,
+      )}
+      <DiscardChangesDialog
+        open={discardOpen}
+        onKeepEditing={cancelDiscard}
+        onDiscard={confirmDiscard}
+      />
+    </>
   );
 }
