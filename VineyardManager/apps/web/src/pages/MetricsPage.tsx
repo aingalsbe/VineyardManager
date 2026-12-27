@@ -14,6 +14,7 @@ import {
 } from "@vineyard/shared";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
+import { RecentRainfallCard } from "@/components/weather/RecentRainfallCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
@@ -162,6 +163,15 @@ export function MetricsPage() {
             ? "Add the property in Setup, then harvests and work will show up here."
             : "Ask a power user to set up the vineyard."}
         </EmptyState>
+      ) : null}
+
+      {state.status === "ready" ? (
+        <div className="mb-6">
+          <RecentRainfallCard
+            vineyardId={state.vineyard.id}
+            rainThresholdInches={state.vineyard.rainThresholdInches ?? 0.5}
+          />
+        </div>
       ) : null}
 
       {metrics ? (

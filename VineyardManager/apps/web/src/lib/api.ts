@@ -43,6 +43,7 @@ import {
   type VineyardHealth,
   type VineyardMetrics,
   type VineyardWeather,
+  type VineyardWeatherHistory,
   type MetricsPeriod,
   type RowDeleteOpenTasksAction,
   type RowDeleteOpenTask,
@@ -484,6 +485,19 @@ export async function getVineyardWeather(
 ): Promise<VineyardWeather> {
   const body = await apiJson<{ data: VineyardWeather }>(
     `/vineyards/${vineyardId}/weather`,
+    { signal },
+  );
+  return body.data;
+}
+
+export async function getVineyardWeatherHistory(
+  vineyardId: string,
+  days = 21,
+  signal?: AbortSignal,
+): Promise<VineyardWeatherHistory> {
+  const params = new URLSearchParams({ days: String(days) });
+  const body = await apiJson<{ data: VineyardWeatherHistory }>(
+    `/vineyards/${vineyardId}/weather/history?${params.toString()}`,
     { signal },
   );
   return body.data;

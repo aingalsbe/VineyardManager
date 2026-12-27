@@ -38,7 +38,7 @@ export const USER_GUIDE_SECTIONS: UserGuideSection[] = [
     ],
     bullets: [
       "Health bands: Green 80–100, Yellow 70–79, Orange 60–69, Red below 60.",
-      "Weather comes from Open-Meteo: live temperature, 7-day forecast, and derived frost or rain alerts.",
+      "Weather comes from Open-Meteo: live temperature, 7-day forecast, derived frost or rain alerts, and a Recent rainfall list for the last 21 days.",
       "On a phone, tap a map row to open the bottom sheet with Log Work, Log Harvest, Complete Due Task, and Record Milestone.",
     ],
   },
@@ -149,6 +149,12 @@ export const USER_GUIDE_FAQ: UserGuideFaq[] = [
     question: "Why was rain logged as watering?",
     answer:
       "The daily rain check looks at the past 24 hours. If rainfall meets the vineyard rain threshold, Vineyard Manager logs one vineyard-wide watering marked Auto: rain X in. You can change the threshold in Setup.",
+  },
+  {
+    id: "rainfall-recorded",
+    question: "How does rainfall get recorded?",
+    answer:
+      "Each morning at 6:15 AM Central Time, Vineyard Manager checks Open-Meteo for the vineyard location. If rainfall in the past 24 hours meets the rain threshold set in Setup, it logs one automatic watering. That daily check runs only while a season is active and pauses while the vineyard is Dormant. Recent rainfall on the Dashboard weather panel and Metrics page shows daily inches and marks days that met the threshold.",
   },
   {
     id: "install-phone",

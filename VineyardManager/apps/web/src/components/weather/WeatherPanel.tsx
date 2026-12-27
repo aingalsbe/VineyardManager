@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Droplets, Gauge, Wind } from "lucide-react";
 import type { VineyardWeatherState } from "@/hooks/useVineyardWeather";
 import { Button } from "@/components/ui/button";
+import { RecentRainfallCard } from "@/components/weather/RecentRainfallCard";
 import { WeatherAlerts } from "@/components/weather/WeatherAlerts";
 import { WeatherDayStrip } from "@/components/weather/WeatherDayStrip";
 import {
@@ -83,7 +84,7 @@ export function WeatherPanel({
     );
   }
 
-  const { weather } = state;
+  const { weather, vineyard } = state;
   const { current } = weather;
   const CurrentIcon = weatherIconForCode(current.weatherCode);
 
@@ -158,6 +159,12 @@ export function WeatherPanel({
         <h3 className="mb-2 text-sm font-medium text-muted">Alerts</h3>
         <WeatherAlerts alerts={weather.alerts} timeZone={weather.timeZone} />
       </div>
+
+      <RecentRainfallCard
+        vineyardId={vineyard.id}
+        rainThresholdInches={vineyard.rainThresholdInches ?? 0.5}
+        compact
+      />
     </div>
   );
 }
