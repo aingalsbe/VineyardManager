@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { Row } from "@vineyard/shared";
+import { Map as MapIcon } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
+import { HealthLegend } from "@/components/HealthLegend";
+import { VineyardHealthMap } from "@/components/health/VineyardHealthMap";
+import { VineyardMapDialog } from "@/components/health/VineyardMapDialog";
 import {
   ActionNotice,
   RecentlyRemovedSubtitle,
@@ -65,6 +69,8 @@ export function RowsPage() {
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [highlightRowId, setHighlightRowId] = useState<string | null>(null);
 
   // Soft vs hard wording comes from the API (delete-preview in the dialog,
   // then the DELETE response message here), never guessed client-side.
@@ -187,20 +193,43 @@ export function RowsPage() {
             : "Rows are the working units of the vineyard: variety, length, and how many vines are on the wire."
         }
         actions={
-          vineyardReady && canOperate ? (
+          vineyardReady ? (
             <div className="flex flex-wrap gap-2">
-              <RecentlyRemovedToggle
-                showingRemoved={showRemoved}
-                listName="rows"
-                onToggle={() => {
-                  setRowNotice(null);
-                  setShowRemoved((v) => !v);
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 gap-2"
+                aria-haspopup="dialog"
+                aria-expanded={mapOpen}
+                disabled={health.state.status !== "ready"}
+                onClick={() => {
+                  const focused =
+                    highlightedCode && state.status === "ready"
+                      ? state.rows.find((row) => row.code === highlightedCode)
+                      : undefined;
+                  setHighlightRowId(focused?.id ?? null);
+                  setMapOpen(true);
                 }}
-              />
-              {!showRemoved ? (
-                <Button type="button" onClick={openCreate}>
-                  New row
-                </Button>
+              >
+                <MapIcon className="size-5" aria-hidden />
+                View map
+              </Button>
+              {canOperate ? (
+                <>
+                  <RecentlyRemovedToggle
+                    showingRemoved={showRemoved}
+                    listName="rows"
+                    onToggle={() => {
+                      setRowNotice(null);
+                      setShowRemoved((v) => !v);
+                    }}
+                  />
+                  {!showRemoved ? (
+                    <Button type="button" onClick={openCreate}>
+                      New row
+                    </Button>
+                  ) : null}
+                </>
               ) : null}
             </div>
           ) : null
@@ -319,6 +348,54 @@ export function RowsPage() {
             );
           })}
         </ul>
+      ) : null}
+
+      {vineyardReady && health.state.status === "ready" ? (
+        <VineyardMapDialog
+          open={mapOpen}
+          onClose={() => setMapOpen(false)}
+          highlightRowId={highlightRowId}
+          subtitle={
+            highlightRowId
+              ? (() => {
+                  const row = state.rows.find((item) => item.id === highlightRowId);
+                  const rowHealth = health.state.health.rows.find(
+                    (item) => item.rowId === highlightRowId,
+                  );
+                  if (!row) return "Select a row to inspect it.";
+                  return (
+                    <span>
+                      Highlighted:{" "}
+                      <span className="font-medium text-foreground">
+                        {rowLabel(row)}
+                      </span>
+                      {rowHealth
+                        ? ` · score ${rowHealth.score} · ${
+                            rowHealth.reasons[0]?.message ?? "No issues scored"
+                          }`
+                        : null}
+                    </span>
+                  );
+                })()
+              : canOperate
+                ? "Select a row to highlight it. Open the row card to edit."
+                : "Read-only map. Select a row to inspect its health."
+          }
+        >
+          <div className="mb-3">
+            <HealthLegend compact />
+          </div>
+          <VineyardHealthMap
+            overallColor={health.state.health.overall.color}
+            dormant={Boolean(health.state.health.dormant)}
+            healthRows={health.state.health.rows}
+            vineyardRows={state.rows}
+            rowLayout={state.vineyard.rowLayout}
+            highlightRowId={highlightRowId}
+            svgClassName="min-h-[min(48dvh,320px)] max-h-[min(820px,calc(94dvh-16rem))]"
+            onSelectRow={(rowId) => setHighlightRowId(rowId)}
+          />
+        </VineyardMapDialog>
       ) : null}
 
       {vineyardReady ? (
