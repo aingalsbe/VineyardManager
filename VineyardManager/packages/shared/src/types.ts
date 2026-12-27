@@ -104,6 +104,8 @@ export interface Vineyard extends Audited {
   healthThresholds: HealthThresholds;
   /** Daily rain-check auto-watering threshold in inches. */
   rainThresholdInches: number;
+  /** When true, automatic calendar-year season rollover may run for this vineyard. */
+  autoRolloverEnabled: boolean;
   varietyCatalog: string[];
   varietyHarvestTags?: Record<string, "early" | "mid" | "late">;
   varietyProfiles?: VarietyProfiles;

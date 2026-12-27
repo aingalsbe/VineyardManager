@@ -50,7 +50,7 @@ Shipped:
 | GET | `/vineyards` | List (`hasLogo`, `rowLayout`, `varietyHarvestTags` on each; never `logoPath`) |
 | POST | `/vineyards` | Create (name, address, timezone). `409 CONFLICT` if one already exists |
 | GET | `/vineyards/{id}` | Detail |
-| PATCH | `/vineyards/{id}` | Name, address, timezone, optional lat/lng, `rowLayout`, `healthThresholds`, `rainThresholdInches` (`0.1`–`3.0`, Power User), `varietyCatalog`, `varietyHarvestTags` (`Record<string, "early" \| "mid" \| "late">`) |
+| PATCH | `/vineyards/{id}` | Name, address, timezone, optional lat/lng, `rowLayout`, `healthThresholds`, `rainThresholdInches` (`0.1`–`3.0`, Power User), `autoRolloverEnabled` (Power User), `varietyCatalog`, `varietyHarvestTags` (`Record<string, "early" \| "mid" \| "late">`) |
 | PUT | `/vineyards/{id}/logo` | Multipart field `file` (PNG/JPEG/WebP, ≤1 MB) |
 | GET | `/vineyards/{id}/logo` | Image bytes. Auth required. `404` if none |
 | DELETE | `/vineyards/{id}/logo` | Remove file + clear fields |
@@ -77,6 +77,8 @@ Shipped:
 | POST | `/vineyards/{vid}/seasons/{seasonId}/reopen` | Power user only. Allowed within 30 days of `closedAt` and only while dormant. Moves `summary` to `summaryHistory`, clears `snapshot`/`closedAt`, sets `status=active` (dismissed tasks stay dismissed; planned-season records stay in planned season). Idempotent `200`. `409 REOPEN_WINDOW_PASSED` after 30 days; `409 NOT_DORMANT` if another season is active |
 | GET | `/vineyards/{vid}/seasons/new-preview` | Power user only; dormant only (`409 NOT_DORMANT`). Returns target `year` (planned season year else last closed + 1), `plannedSeasonId`, `calendarSource` (`location` \| `fixed_fallback`), `climateSummary`, `varieties` (with non-auto-applied suggestions), and stage-grouped `tasks` with Dormant Pruning first |
 | POST | `/vineyards/{vid}/seasons/new` | Power user only; dormant only (`409 NOT_DORMANT`). Body `{ year, tasks: [{ templateKey, dueDate, checked, title?, body?, relatedActivityType? }], varietyHarvestTags? }`. Promotes planned season (keeping its records) or creates active season, creates checked tasks dated at local noon in `Vineyard.timezone`. `title`/`body`/`relatedActivityType` are optional: when omitted they are resolved server-side from the fixed calendar, then from the location calendar definition (never the raw key). Unchecked keys are recorded on `Season.declinedTemplateKeys` |
+
+Automatic calendar-year rollover (`SEASON_AUTO_ROLLOVER_ENABLED`, default **false**; per-vineyard `autoRolloverEnabled`, default **false**) runs hourly at `:05` and once on API startup. In the vineyard timezone it auto-closes an active season on/after Dec 31 23:55 when the season year has ended, unless the season was manually reopened after that cutoff, then auto-opens the next year on/after Jan 1 while dormant. Auto-close/open reuse the existing close and new-season logic with null `closedBy`/`startedBy`. If a planned season already has tasks, those tasks are kept and the default calendar is not appended. |
 
 ## Varieties
 

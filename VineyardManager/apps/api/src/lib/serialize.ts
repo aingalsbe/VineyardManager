@@ -90,6 +90,7 @@ export function serializeVineyard(row: Vineyard): VineyardDto {
     healthThresholds:
       row.healthThresholds as unknown as VineyardDto["healthThresholds"],
     rainThresholdInches: decimalToNumber(row.rainThresholdInches) ?? 0.5,
+    autoRolloverEnabled: Boolean(row.autoRolloverEnabled),
     varietyCatalog: parseVarietyCatalog(row.varietyCatalog),
     varietyHarvestTags: parseVarietyHarvestTags(row.varietyHarvestTags),
     varietyProfiles: parseVarietyProfiles(row.varietyProfiles),

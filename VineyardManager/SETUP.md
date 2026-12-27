@@ -65,6 +65,7 @@ The API loads `apps/api/.env` itself (`config.ts`). Variables actually read by t
 | `SMTP_URL` | Optional single SMTP URL instead of the fields above | Leave unset |
 | `MAIL_FROM` | Sender name and address | Aaron |
 | `WEATHER_CRON_ENABLED` | Daily Open-Meteo rain check, 6:15 AM CT | Default **on**; only `false` turns it off |
+| `SEASON_AUTO_ROLLOVER_ENABLED` | Hourly calendar-year season rollover scheduler | Default **off**; missing from `api.env` is treated as `false` and does not fail startup |
 | `DIGEST_CRON_ENABLED` | Weekly digest, Mondays 6:30 AM CT | Default off. **Keep `false`** until Aaron says otherwise |
 | `DIGEST_SEASON_MONTHS` | Months the digest cron may send (e.g. `3-10`) | `.env.example` |
 | `DIGEST_TEST_RECIPIENTS` | Allowlist for `POST /digest/send-test` and test-mode Season Summary emails | Use `aingalsbe@gmail.com` |
@@ -140,6 +141,7 @@ Dev logins from `prisma/seed.ts` (dev only), all with password `VineyardDev1!`:
 
 - `DIGEST_CRON_ENABLED=false`: keep it **off**. The API logs `[digest] weekly digest cron disabled`.
 - `WEATHER_CRON_ENABLED`: **on unless set to `false`**. It runs the daily Open-Meteo rain check at 6:15 AM CT, which can log watering activities. The API logs `[weather] daily rain cron disabled` when it's off.
+- `SEASON_AUTO_ROLLOVER_ENABLED`: **off unless set to `true`**. Missing is safe. When on, vineyards with Setup → automatic rollover enabled close on Dec 31 and start the next year on Jan 1.
 
 ## 10. Verify checklist
 

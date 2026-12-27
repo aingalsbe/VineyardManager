@@ -283,6 +283,7 @@ export type VineyardWritePayload = {
   rowLayout?: RowLayout | null;
   healthThresholds?: HealthThresholds;
   rainThresholdInches?: number;
+  autoRolloverEnabled?: boolean;
   varietyCatalog?: string[];
   varietyHarvestTags?: VarietyHarvestTags;
   varietyProfiles?: VarietyProfiles;

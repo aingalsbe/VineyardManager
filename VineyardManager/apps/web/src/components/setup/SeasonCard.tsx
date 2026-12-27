@@ -13,7 +13,7 @@ import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ApiError, reopenSeason } from "@/lib/api";
 import { formatShortDate } from "@/lib/format";
-import { nextSeasonYear, startSeasonLabel } from "@/lib/seasonCopy";
+import { nextSeasonYear, seasonStartLine, startSeasonLabel } from "@/lib/seasonCopy";
 
 function reopenDaysRemaining(reopenableUntil: string | null | undefined): number {
   if (!reopenableUntil) return 0;
@@ -133,7 +133,7 @@ export function SeasonCard({
               </span>
               {current.season.startedAt ? (
                 <span className="text-sm text-muted">
-                  Started {formatShortDate(current.season.startedAt)}
+                  {seasonStartLine(current.season)}
                 </span>
               ) : null}
             </div>

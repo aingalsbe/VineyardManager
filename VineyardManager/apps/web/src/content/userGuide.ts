@@ -54,6 +54,7 @@ export const USER_GUIDE_SECTIONS: UserGuideSection[] = [
       "Power Users can set the rain threshold (0.1–3.0 inches). When the daily check finds at least that much rain, a watering log is created automatically.",
       "Look up a variety, confirm traits, then build or review the season schedule.",
       "Close season dismisses remaining open tasks, freezes a summary, and write-locks closed records. Reopen is available for 30 days.",
+      "A Power User can turn on automatic calendar-year rollover in Setup. When the server flag is also on, the season closes at 11:55 PM on December 31 and the next year starts on January 1 in the vineyard timezone.",
     ],
   },
   {
@@ -124,7 +125,7 @@ export const USER_GUIDE_FAQ: UserGuideFaq[] = [
     id: "close-season",
     question: "What happens when you close a season?",
     answer:
-      "A Power User closes the season. Remaining open tasks are dismissed, a summary is frozen, the Season Summary email is prepared, and closed-season records become read-only. The season can be reopened within 30 days.",
+      "A Power User closes the season. Remaining open tasks are dismissed, a summary is frozen, the Season Summary email is prepared, and closed-season records become read-only. The season can be reopened within 30 days. If automatic calendar-year rollover is enabled, Vineyard Manager can also close the season at 11:55 PM on December 31 and start the next year on January 1.",
   },
   {
     id: "digest-missing",

@@ -66,7 +66,7 @@ export function SeasonDetailPage() {
           season
             ? `${vineyard?.name ?? ""} · ${
                 season.closedAt
-                  ? seasonClosedLine(season.closedAt)
+                  ? seasonClosedLine(season.closedAt, season.closedBy)
                   : SEASON_STATUS_LABELS[season.status]
               }`
             : "Frozen end-of-season summary."

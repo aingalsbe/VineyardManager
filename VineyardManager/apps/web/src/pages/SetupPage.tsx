@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { CalendarSeedCard } from "@/components/setup/CalendarSeedCard";
 import { HealthThresholdsCard } from "@/components/setup/HealthThresholdsCard";
+import { AutoRolloverCard } from "@/components/setup/AutoRolloverCard";
 import { RainThresholdCard } from "@/components/setup/RainThresholdCard";
 import { UserGuideCard } from "@/components/setup/UserGuideCard";
 import { PeopleCard } from "@/components/setup/PeopleCard";
@@ -205,6 +206,12 @@ export function SetupPage() {
           <RainThresholdCard
             vineyardId={current.id}
             rainThresholdInches={current.rainThresholdInches ?? 0.5}
+            readOnly={!canSetup}
+            onSaved={onVineyardSaved}
+          />
+          <AutoRolloverCard
+            vineyardId={current.id}
+            autoRolloverEnabled={Boolean(current.autoRolloverEnabled)}
             readOnly={!canSetup}
             onSaved={onVineyardSaved}
           />

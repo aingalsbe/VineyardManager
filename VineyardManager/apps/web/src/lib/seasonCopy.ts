@@ -10,6 +10,8 @@ export type SeasonLike = {
   status: "legacy" | "active" | "planned" | "closed";
   startedAt: string | null;
   closedAt?: string | null;
+  startedBy?: string | null;
+  closedBy?: string | null;
   reopenableUntil?: string | null;
 };
 
@@ -23,15 +25,26 @@ export function startSeasonLabel(year: number | null | undefined): string {
  * for planned seasons; "Started Mar 1, 2026" when known; otherwise
  * "Start date not recorded".
  */
-export function seasonStartLine(season: Pick<SeasonLike, "status" | "startedAt">): string {
+export function seasonStartLine(
+  season: Pick<SeasonLike, "status" | "startedAt" | "startedBy">,
+): string {
   if (season.status === "planned") return "Not started yet";
   const started = formatShortDate(season.startedAt);
+  if (season.startedAt && season.startedBy === null) {
+    return started ? `Started automatically ${started}` : "Started automatically";
+  }
   return started ? `Started ${started}` : "Start date not recorded";
 }
 
 /** "Closed Nov 28, 2026" (P3: no "Closed · Closed …"). */
-export function seasonClosedLine(closedAt: string | null | undefined): string {
+export function seasonClosedLine(
+  closedAt: string | null | undefined,
+  closedBy?: string | null,
+): string {
   const closed = formatShortDate(closedAt);
+  if (closedAt && closedBy === null) {
+    return closed ? `Closed automatically ${closed}` : "Closed automatically";
+  }
   return closed ? `Closed ${closed}` : "Closed";
 }
 
